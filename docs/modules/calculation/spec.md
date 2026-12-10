@@ -32,3 +32,4 @@
 - **CALC-PRC-002** In each pricing period, each charge's price path SHALL be set so that the present value of revenue (price x volume) equals the present value of its requirement, discounting at the WACC of the period's first year. Test: `tests/pricing.test.ts`.
 - **CALC-PRC-003** With `priceEscalation` "CPI" each year's price SHALL be the previous year's times (1 + CPI); with "Flat" the price SHALL be the same every year of the period. Test: `tests/pricing.test.ts`.
 - **CALC-PRC-004** A year with no volume SHALL earn no revenue; a charge with requirement to recover but no volume in the whole period SHALL be an error. Test: `tests/pricing.test.ts`.
+- **CALC-GOLD-001** On the Southlake Regional data, `modelNodes` SHALL return the full pricing chain through `prices`, and every node it returns SHALL run without error or skip. Test: `tests/golden.test.ts`.
