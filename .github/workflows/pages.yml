@@ -1,8 +1,9 @@
-# Publish the app to GitHub Pages. Manual for now: Actions > Deploy to Pages > Run workflow.
-# Before the first run, set Settings > Pages > Source to "GitHub Actions".
-# The site is public even though the repository is private; it holds dummy data only.
+# Publish the app to GitHub Pages on every change to main (or by hand: Actions > Deploy to Pages > Run workflow).
+# Needs Settings > Pages > Source set to "GitHub Actions". The site holds Southlake dummy data only.
 name: Deploy to Pages
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
