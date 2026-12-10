@@ -10,7 +10,7 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
 import { cpiIndexNode } from "../src/calc/nodes/cpiIndex.js";
 import { opexShareNode } from "../src/calc/nodes/opexMeasures.js";
 import { textOn, withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
@@ -330,5 +330,51 @@ describe("asset views", () => {
     const pricedData = aggregate(assetClassTable(result("allocated:asset_roll"), true), assetClassSpec(pick, priced, []));
     const direct = sum(result("allocated:asset_roll").rows.filter((r) => r.Version === "Base" && r.FY === "FY2030" && priced.includes(String(r["End point"]))).map((r) => String(r.Closing)));
     expect(sum(pricedData.series.map((s) => s.values[pricedData.categories.indexOf("FY2030")])).minus(direct).abs().lt("1e-9")).toBe(true);
+  });
+});
+
+describe("allocation views", () => {
+  const priced = pricedEndPoints(result("prices"));
+
+  it("splits every pool between end points so that each pool's bar adds to 100% (covers GRA-ALLOC-001)", () => {
+    for (const version of ["Base", "Board"]) {
+      const data = aggregate(result("allocation"), poolSplitSpec(version, "FY2030"));
+      expect(data.seriesColumn).toBe("End point");
+      expect(data.categories).toContain("Corporate");
+      data.categories.forEach((_, i) => expect(sum(data.series.map((s) => s.values[i])).toString()).toBe("1"));
+    }
+    // Corporate reaches Commercial by three routes; the tooltip lists each, and they add to the bar's segment.
+    const data = aggregate(result("allocation"), poolSplitSpec("Base", "FY2030"));
+    const routes = poolRoutes(result("allocation"), "Base", "FY2030").get(JSON.stringify(["Corporate", "Commercial"]))!;
+    expect(routes.map((r) => r.route)).toEqual(["Corporate > Airfield > Commercial", "Corporate > Commercial", "Corporate > Floorplate > Commercial"]);
+    expect(sum(routes.map((r) => r.share)).toString()).toBe(valueAt(data, "Commercial", "Corporate"));
+  });
+
+  it("gives each pool's priced share as the sum of its shares to end points a charge recovers (covers GRA-ALLOC-002)", () => {
+    const data = aggregate(result("allocation"), pricedSharePoolSpec(BASE_BOARD, priced));
+    expect(data.versions).toEqual({ list: ["Base", "Board"], primary: "Base" });
+    for (const fy of ["FY2027", "FY2030"]) {
+      const rows = result("allocation").rows.filter((r) => r.Version === "Base" && r.FY === fy && r.Pool === "Floorplate" && priced.includes(String(r["End point"])));
+      expect(valueAt(data, "Floorplate (Base)", fy)).toBe(sum(rows.map((r) => String(r.Share))).toString());
+    }
+    // Floorplate's priced share drops when its split to Commercial rises in FY2030; Board's airfield till keeps 100%.
+    expect(Number(valueAt(data, "Floorplate (Base)", "FY2030"))).toBeLessThan(Number(valueAt(data, "Floorplate (Base)", "FY2029")));
+    expect(valueAt(data, "Airfield till (Board)", "FY2030")).toBe("1");
+    // One chosen end point instead of all priced ones.
+    const one = aggregate(result("allocation"), pricedSharePoolSpec({ version: "Base", baseline: null }, ["Commercial"]));
+    expect(one.series.map((s) => s.name)).toEqual(["Airfield", "Corporate", "Floorplate"]);
+  });
+
+  it("shows the opex and closing asset value of each pool for one year, largest first (covers GRA-ALLOC-003)", () => {
+    const data = poolCarriesData(result("allocated:opex"), result("allocated:asset_roll"), "Base", "FY2030");
+    expect(data.series.map((s) => s.name)).toEqual([POOL_OPEX, POOL_ASSETS]);
+    const direct = (t: Table, m: string, pool: string) => sum(t.rows.filter((r) => r.Version === "Base" && r.FY === "FY2030" && r.Pool === pool).map((r) => String(r[m])));
+    for (const pool of data.categories) {
+      expect(new Decimal(valueAt(data, POOL_OPEX, pool) ?? "0").minus(direct(result("input:opex"), "Amount", pool)).abs().lt("1e-9")).toBe(true);
+      expect(new Decimal(valueAt(data, POOL_ASSETS, pool) ?? "0").minus(direct(result("asset_roll"), "Closing", pool)).abs().lt("1e-9")).toBe(true);
+    }
+    const totals = data.categories.map((_, i) => sum(data.series.map((s) => s.values[i])).toNumber());
+    expect([...totals].sort((a, b) => b - a)).toEqual(totals);
+    expect(new Set(data.categories)).toEqual(new Set(["Airfield", "Commercial", "Corporate", "Floorplate", "Terminal Services"]));
   });
 });

@@ -294,3 +294,52 @@ export function assetClassSpec(pick: VersionPick, endPoints: string[] | null, pa
     filters: { Version: versionFilter(pick), ...(endPoints ? { "End point": endPoints } : {}) },
   });
 }
+
+// ---------------------------------------------------------------- Allocation (C17, C18, C19)
+
+/** C17: for one version and year, each pool's share to each end point (one bar per pool, one series per end point). */
+export function poolSplitSpec(version: string, fy: string): ChartSpec {
+  return spec({ title: "Where each pool sends its costs", node: "allocation", measure: "Share", x: "Pool", series: "End point", type: "stacked", filters: { Version: [version], FY: [fy] } });
+}
+
+/**
+ * C17 tooltip: the routes from a pool to an end point (Step 1 > Step 2 > ...) with the share each carries, for one
+ * version and year, keyed by `JSON.stringify([pool, endPoint])`, routes in the order of the result.
+ */
+export function poolRoutes(table: Table, version: string, fy: string): Map<string, { route: string; share: string }[]> {
+  const steps = table.columns.filter((c) => c.name.startsWith("Step ")).map((c) => c.name);
+  const out = new Map<string, { route: string; share: string }[]>();
+  for (const r of table.rows) {
+    if (text(r.Version) !== version || text(r.FY) !== fy) continue;
+    const key = JSON.stringify([text(r.Pool), text(r["End point"])]);
+    const route = [text(r.Pool), ...steps.map((s) => r[s]).filter((v) => v !== null && v !== undefined).map(String)].join(" > ");
+    out.set(key, [...(out.get(key) ?? []), { route, share: String(r.Share ?? "0") }]);
+  }
+  return out;
+}
+
+/** C18: the share of each pool that reaches the given end points (default: priced ones), by FY, one line per pool. */
+export function pricedSharePoolSpec(pick: VersionPick, endPoints: string[]): ChartSpec {
+  return spec({ title: "Priced share by pool", node: "allocation", measure: "Share", x: "FY", series: "Pool", filters: { Version: versionFilter(pick), "End point": endPoints } });
+}
+
+export const POOL_OPEX = "Opex";
+export const POOL_ASSETS = "Closing asset value";
+
+/**
+ * C19: for one version and year, the opex and the closing asset value booked to each pool (from the allocated
+ * results, summed over end points), pools sorted by the two added together, largest first.
+ */
+export function poolCarriesData(opex: Table | undefined, assets: Table | undefined, version: string, fy: string): ChartData {
+  const one = (t: Table | undefined, measure: string) =>
+    t ? aggregate(t, spec({ title: "How much each pool carries", node: t.name, measure, x: "Pool", series: null, type: "bar", filters: { Version: [version], FY: [fy] } })) : null;
+  const parts = [{ name: POOL_OPEX, data: one(opex, "Amount") }, { name: POOL_ASSETS, data: one(assets, CLOSING) }];
+  const at = (d: ChartData | null, c: string) => {
+    const i = d ? d.categories.indexOf(c) : -1;
+    return i < 0 ? null : (d!.series[0]?.values[i] ?? null);
+  };
+  const pools = [...new Set(parts.flatMap((p) => p.data?.categories ?? []))];
+  const total = (c: string) => parts.reduce((t, p) => t.plus(at(p.data, c) ?? "0"), new Decimal(0));
+  const categories = pools.sort((a, b) => total(b).comparedTo(total(a)) || naturalSort(a, b));
+  return { categories, series: parts.map((p) => ({ name: p.name, values: categories.map((c) => at(p.data, c)) })), seriesColumn: null, versions: null };
+}

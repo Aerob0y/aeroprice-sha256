@@ -90,3 +90,21 @@ How they are built:
   hierarchy of `asset_roll`). "New capex as its own class" relabels rows whose `Source` is "Capital plan" as
   "New capex" at both levels (`assetClassTable`), so drilling into it stays one series. Fixed class-group colours
   (GRC-00b) are left to the house-rules lane (#40); this view uses the shared palette.
+
+### Allocation (C17, C18, C19; #52)
+
+- One year picker is shared by "Where each pool sends its costs" and "How much each pool carries"; it lists the
+  years of `allocation` and starts at the first one. The version is the Key charts version picker; these two views
+  show one version only (a 100% bar per pool has no sensible baseline overlay).
+- **Where each pool sends its costs** shows every node that passes cost on (every `Pool` of `allocation`), including
+  intermediate nodes such as Southlake's Airfield till and Specified Terminal, because each is a split someone sets in
+  `allocators`. A pool with no allocator rows (Southlake: Commercial) keeps its own cost and has no bar here.
+  Priced end points take the series colours in order; the others are greys. The catalogue's "click a segment to see
+  the route" is a hover tooltip: the routes (Pool > Step 1 > ...) with each route's share, shown when there is more
+  than one route or the route passes through another node (`poolRoutes`).
+- **Priced share by pool** sums `allocation` shares to priced end points (or to one end point picked in "Share to",
+  the catalogue's variant), one line per pool, baseline dashed. A pool with no share to those end points has no line
+  rather than a zero line (aggregate keeps only rows that pass the filter).
+- **How much each pool carries** sums `allocated:opex` Amount and `allocated:asset_roll` Closing by Pool for the
+  chosen year: the same as the unallocated sums by pool, as allocation passes every amount on. Horizontal side-by-side
+  bars, pools sorted by opex plus asset value.

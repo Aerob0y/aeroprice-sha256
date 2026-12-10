@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
-import { assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
+import { POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
 import { Chart, SERIES_COLOURS } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
@@ -597,6 +597,133 @@ function AssetClasses({ results, pick }: { results: Results; pick: VersionPick }
   );
 }
 
+// ---------------------------------------------------------------- Allocation
+
+/** Greys for end points no charge recovers, so the priced share stands out (C17). */
+const UNPRICED_GREYS = ["#b4b2a9", "#d3d1c7", "#8f8d86", "#e4e2da"];
+const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * C17 drawing: horizontal 100% bars, priced end points in the series colours and the others in grey, the share axis
+ * in percent, and a tooltip listing the routes from the pool to the end point.
+ */
+function poolSplitDecorate(priced: string[], routes: Map<string, { route: string; share: string }[]>): Decorate {
+  return (option, data) => {
+    const flipped = horizontal(option, data);
+    const pricedNames = data.series.map((s) => s.name).filter((n) => priced.includes(n));
+    const greyNames = data.series.map((s) => s.name).filter((n) => !priced.includes(n));
+    const colourOf = (n: string) => (priced.includes(n) ? SERIES_COLOURS[pricedNames.indexOf(n) % SERIES_COLOURS.length]! : UNPRICED_GREYS[greyNames.indexOf(n) % UNPRICED_GREYS.length]!);
+    const series = seriesList(flipped).map((s) => ({ ...s, barMaxWidth: 28, itemStyle: { ...(s.itemStyle as object), color: colourOf(String(s.name)), opacity: 1 } }));
+    const tooltip = {
+      trigger: "item",
+      formatter: (p: { name?: string; seriesName?: string; value?: unknown }) => {
+        const pool = p.name ?? "", end = p.seriesName ?? "";
+        const list = routes.get(JSON.stringify([pool, end])) ?? [];
+        const lines = list.length > 1 || (list[0] && list[0].route.split(" > ").length > 2) ? list.map((r) => `${escapeHtml(r.route)}: ${percent(Number(r.share))}`) : [];
+        return [`<b>${escapeHtml(pool)} → ${escapeHtml(end)}</b>: ${percent(Number(p.value ?? 0))}`, ...lines].join("<br/>");
+      },
+    };
+    return { ...flipped, series, tooltip, xAxis: { ...(flipped.xAxis as object), max: 1, axisLabel: { formatter: percent } } } as Option;
+  };
+}
+
+/** One year picker shared by the allocation views that show a single year. */
+function YearPick(props: { years: string[]; value: string; onChange: (v: string) => void }) {
+  return <Pick label="Year" value={props.value} options={props.years} onChange={props.onChange} />;
+}
+
+/** C17: for one year, how each pool splits between end points; non-priced end points in grey. */
+function PoolSplit({ results, pick, fy, years, setFy }: AllocationProps) {
+  const table = results.allocation;
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const spec = useMemo(() => poolSplitSpec(pick.version, fy), [pick.version, fy]);
+  const { data, error } = useAggregate(table, spec);
+  const decorate = useMemo(() => poolSplitDecorate(priced, table ? poolRoutes(table, pick.version, fy) : new Map()), [priced, table, pick.version, fy]);
+  return (
+    <ViewCard
+      title="Where each pool sends its costs"
+      controls={<YearPick years={years} value={fy} onChange={setFy} />}
+      data={data}
+      error={error}
+      type="stacked"
+      unit={`share of each pool · ${pick.version} · ${fy} · grey: end points no charge recovers`}
+      decorate={decorate}
+      fold={false}
+      x="Pool"
+      height={Math.max(300, 120 + 36 * (data?.categories.length ?? 0))}
+      note="Every pool's bar adds to 100%. Hover a segment for the route(s) the cost takes. Pools are every node that passes cost on, including intermediate ones."
+    />
+  );
+}
+
+/** C18: priced share of each pool over time (or the share to one chosen end point). */
+function PoolPricedShare({ results, pick }: AllocationProps) {
+  const table = results.allocation;
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const ends = table ? distinctValues(table, "End point") : [];
+  const [end, setEnd] = useState(ALL_PRICED);
+  const chosen = end !== ALL_PRICED && ends.includes(end) ? end : ALL_PRICED;
+  const spec = useMemo(() => pricedSharePoolSpec(pick, chosen === ALL_PRICED ? priced : [chosen]), [pick, chosen, priced]);
+  const { data, error } = useAggregate(table, spec);
+  return (
+    <ViewCard
+      title={chosen === ALL_PRICED ? "Priced share by pool" : `Share to ${chosen} by pool`}
+      controls={<Pick label="Share to" value={chosen} options={ends} onChange={setEnd} none={`Priced end points (${priced.length})`} />}
+      data={data}
+      error={error}
+      type="line"
+      unit={`% of each pool · ${chosen === ALL_PRICED ? "to end points a charge recovers" : `to ${chosen}`}`}
+      decorate={asPercent}
+      note="A pool with no share to these end points in any year shown has no line."
+    />
+  );
+}
+
+/** C19: for one year, the opex and closing asset value that flow through each pool. */
+function PoolCarries({ results, pick, fy, years, setFy }: AllocationProps) {
+  const opex = results["allocated:opex"];
+  const assets = results["allocated:asset_roll"];
+  const { data, error } = useBuilt(() => (opex || assets ? poolCarriesData(opex, assets, pick.version, fy) : null), [opex, assets, pick.version, fy]);
+  return (
+    <ViewCard
+      title="How much each pool carries"
+      controls={<YearPick years={years} value={fy} onChange={setFy} />}
+      data={data}
+      error={error}
+      type="bar"
+      unit={`$000 · ${pick.version} · ${fy} · ${POOL_OPEX.toLowerCase()} and ${POOL_ASSETS.toLowerCase()} booked to each pool`}
+      decorate={horizontal}
+      fold={false}
+      x="Pool"
+      height={Math.max(300, 120 + 48 * (data?.categories.length ?? 0))}
+      note="Sorted by opex plus asset value. A pool with no allocator rows keeps its own cost (Southlake: Commercial)."
+    />
+  );
+}
+
+interface AllocationProps {
+  results: Results;
+  pick: VersionPick;
+  fy: string;
+  years: string[];
+  setFy: (fy: string) => void;
+}
+
+/** The allocation views, sharing one year between the two that show a single year. */
+function AllocationViews({ results, pick }: { results: Results; pick: VersionPick }) {
+  const years = useMemo(() => (results.allocation ? distinctValues(results.allocation, "FY") : []), [results.allocation]);
+  const [year, setYear] = useState("");
+  const fy = years.includes(year) ? year : (years[0] ?? "");
+  const props = { results, pick, fy, years, setFy: setYear };
+  return (
+    <>
+      <PoolSplit {...props} />
+      <PoolPricedShare {...props} />
+      <PoolCarries {...props} />
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- The tab
 
 export function ViewsTab({ results }: { results: Results }) {
@@ -633,6 +760,8 @@ export function ViewsTab({ results }: { results: Results }) {
       <h2>Assets</h2>
       <AssetRoll results={results} pick={pick} />
       <AssetClasses results={results} pick={pick} />
+      <h2>Allocation</h2>
+      <AllocationViews results={results} pick={pick} />
     </div>
   );
 }
