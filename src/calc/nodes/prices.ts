@@ -13,7 +13,9 @@
  *   First price  = 1000 x PV(requirement) / PV(volume x index)   ($ per unit of basis)
  *   Price        = first price x index;  Revenue = price x volume / 1000 ($000)
  * so the present value of revenue equals the present value of the requirement
- * over each period, for each charge.
+ * over each period, for each charge. The requirement is already net of other
+ * revenue (building blocks); "Other revenue" shows the charge's share of it, so
+ * Revenue + Other revenue is the till's total regulated revenue.
  *
  * With cashFlowTiming "days" the requirement is valued in cash-flow form on the
  * template's dates instead (spec CALC-PRC-007), so that an XIRR over the priced
@@ -70,7 +72,7 @@ export function chargeTilt(params: Parameters, version: string, fy: string, char
 
 export const pricesNode: CalcNode = {
   id: PRICES,
-  version: 3,
+  version: 4,
   reads: {
     datasets: ["charges"],
     settings: ["priceEscalation", "cashFlowTiming"],
@@ -132,6 +134,8 @@ export const pricesNode: CalcNode = {
             const openingFlow = i === 0 ? opening : opening.minus(block(version, timing[i - 1]!.fy, end, "Closing asset value"));
             pv = pv.plus(openingFlow.times(df(t.openingYears)));
             pv = pv.plus(additions.plus(b("Opex")).plus(b("Tax")).times(df(t.expenditureYears)));
+            // Other revenue (shown negated) arrives with revenue and is netted off.
+            pv = pv.plus(b("Other revenue").times(df(t.discountYears)));
             if (i === timing.length - 1) pv = pv.minus(closing.times(df(t.closingYears)));
           });
           return pv;
@@ -148,6 +152,7 @@ export const pricesNode: CalcNode = {
             ...t,
             req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
             vol: volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO,
+            other: block(version, t.fy, String(c.Recovers), "Other revenue").negated().times(share),
           }));
           const pvReq = cashFlowForm ? cashFlowPV(String(c.Recovers)).times(share) : lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
           const pvUnits = lines.reduce((s, l) => s.plus(l.vol.times(l.index).times(l.discount)), ZERO);
@@ -165,6 +170,7 @@ export const pricesNode: CalcNode = {
               Price: price.toString(),
               Revenue: price.times(l.vol).dividedBy(1000).toString(),
               "Revenue requirement": l.req.toString(),
+              "Other revenue": l.other.toString(),
               Volume: l.vol.toString(),
               "Price index": l.index.toString(),
               Tilt: l.tilt.toString(),
@@ -186,6 +192,7 @@ export const pricesNode: CalcNode = {
         { name: "Price", role: "fact", type: "decimal", unit: "$ per unit of basis" },
         { name: "Revenue", role: "fact", type: "decimal", unit: "$000" },
         { name: "Revenue requirement", role: "fact", type: "decimal", unit: "$000" },
+        { name: "Other revenue", role: "fact", type: "decimal", unit: "$000" },
         { name: "Volume", role: "fact", type: "decimal", unit: "by basis" },
         { name: "Price index", role: "fact", type: "decimal", unit: "index" },
         { name: "Tilt", role: "fact", type: "decimal", unit: "rate" },

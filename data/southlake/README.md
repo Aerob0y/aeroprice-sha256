@@ -13,6 +13,7 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | `versions.csv` | Version > Parent | Actuals > Base > Board > Washup, with High pax and Tilt -2% as further children of Base |
 | `traffic.csv` | Market > Aircraft | Passengers, movements, MCTOW by airline, weight band and time band (peak, off-peak), FY2026 to FY2032 |
 | `opex.csv` | Division > Department > Cost centre | Operating costs by cost centre, with the allocation pool each starts in |
+| `other_revenue.csv` | Group > Line | Other regulated revenue that is not a priced charge (airline leases, agency rental, GA parking and hangar fees), with its pool; netted off what the charges recover |
 | `capex.csv` | Plan > Group > Stream > Project, and Class group > Asset class | Capital plan with pool and commissioning date |
 | `assets.csv` | Class group > Asset class | Opening asset register at 30 June 2026 |
 | `asset_classes.csv` | Class group > Asset class | ZQN's asset classes under six groups: life, method, revalued or not |

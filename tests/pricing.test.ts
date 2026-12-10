@@ -157,7 +157,7 @@ describe("building blocks and prices on Southlake", () => {
 
   it("builds the revenue requirement from opex, depreciation, revaluation, return on capital and tax (covers CALC-BB-001)", () => {
     for (const r of engine.result(BUILDING_BLOCKS).rows) {
-      const sum = d(r.Opex).plus(d(r.Depreciation)).plus(d(r.Revaluation)).plus(d(r["Return on capital"])).plus(d(r.Tax));
+      const sum = d(r.Opex).plus(d(r.Depreciation)).plus(d(r.Revaluation)).plus(d(r["Return on capital"])).plus(d(r.Tax)).plus(d(r["Other revenue"]));
       expect(sum.minus(d(r["Revenue requirement"])).abs().lt("1e-20")).toBe(true);
     }
     const r = engine.result(BUILDING_BLOCKS).rows.find((x) => x.Version === "Base" && x.FY === "FY2028" && x["End point"] === "International")!;
@@ -257,7 +257,7 @@ describe("building blocks and prices on Southlake", () => {
         const v = (col: string) => (b ? d(b[col]).times(share) : new Decimal(0));
         const prevClose = i === 0 ? new Decimal(0) : (() => { const pb = bb.get(`${version}|${String(rows[i - 1]!.FY)}|${String(r.Recovers)}`); return pb ? d(pb["Closing asset value"]).times(share) : new Decimal(0); })();
         flows.push([v("Opening asset value").minus(prevClose).negated(), d(t["Opening years"])]);
-        flows.push([d(r.Revenue), d(t["Discount years"])]);
+        flows.push([d(r.Revenue).minus(v("Other revenue")), d(t["Discount years"])]);
         const capex = v("Closing asset value").minus(v("Opening asset value")).plus(v("Revaluation")).plus(v("Depreciation"));
         flows.push([capex.plus(v("Opex")).plus(v("Tax")).negated(), d(t["Expenditure years"])]);
         if (i === rows.length - 1) flows.push([v("Closing asset value"), d(t["Closing years"])]);
@@ -317,6 +317,48 @@ describe("building blocks and prices on Southlake", () => {
     // The default stays the building-block form: mid-year Southlake prices are unchanged by the days settings.
     const mid = at("mid-year", 182);
     expect(mid.result(PRICES).rows).toEqual(engine.result(PRICES).rows);
+  });
+
+  it("nets other revenue off the requirement before tax, so charges plus other revenue recover the same PV, and none gives today's prices (covers CALC-BB-002)", () => {
+    const without = (zero: boolean) => {
+      const s = structuredClone(state);
+      if (zero) for (const r of s.datasets.other_revenue!.rows) r.Amount = "0";
+      else delete s.datasets.other_revenue;
+      const e = new Engine(modelNodes(s.datasets));
+      expect(e.run(s).errors).toEqual({});
+      return e;
+    };
+    const none = without(false);
+    const zero = without(true);
+    const rows = engine.result(PRICES).rows;
+    // Southlake has other revenue on the terminal and GA end points.
+    const oi = (t: Table["rows"]) => t.reduce((s, r) => s.plus(d(r["Other revenue"])), new Decimal(0));
+    expect(oi(rows).gt(0)).toBe(true);
+    expect(oi(none.result(PRICES).rows).isZero()).toBe(true);
+    // Zero other revenue (or none loaded) gives exactly the prices of no other revenue.
+    const prices = (t: Table["rows"]) => t.map((r) => [r.Version, r.FY, r.Charge, r.Price, r.Revenue, r["Revenue requirement"]]);
+    expect(prices(zero.result(PRICES).rows)).toEqual(prices(none.result(PRICES).rows));
+    // Tax is unchanged, and the requirement falls by exactly the other revenue.
+    const bb = (e: Engine) => new Map(e.result(BUILDING_BLOCKS).rows.map((r) => [`${String(r.Version)}|${String(r.FY)}|${String(r["End point"])}`, r]));
+    const before = bb(none);
+    for (const [k, r] of bb(engine)) {
+      const b = before.get(k)!;
+      expect(r.Tax, k).toBe(b.Tax);
+      expect(d(b["Revenue requirement"]).plus(d(r["Other revenue"])).minus(d(r["Revenue requirement"])).abs().lt("1e-20"), k).toBe(true);
+    }
+    // PV(price x volume) + PV(other revenue) = PV(requirement without other revenue), per charge and period.
+    const pv = (t: Table["rows"], col: string) => {
+      const out = new Map<string, Decimal>();
+      for (const r of t) {
+        const k = `${String(r.Version)}|${String(r.Period)}|${String(r.Charge)}`;
+        out.set(k, (out.get(k) ?? new Decimal(0)).plus(d(r[col]).times(d(r["Discount factor"]))));
+      }
+      return out;
+    };
+    const rev = pv(rows, "Revenue"), other = pv(rows, "Other revenue"), req = pv(none.result(PRICES).rows, "Revenue requirement");
+    for (const [k, v] of req) expect(rev.get(k)!.plus(other.get(k)!).minus(v).abs().lt("1e-20"), k).toBe(true);
+    const intl = (t: Table["rows"]) => d(t.find((r) => r.Version === "Base" && r.Charge === "International passenger")!.Price);
+    expect(intl(rows).lt(intl(none.result(PRICES).rows))).toBe(true);
   });
 
   it("charges nothing in a year with no volume (covers CALC-PRC-004)", () => {

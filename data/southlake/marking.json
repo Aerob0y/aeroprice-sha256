@@ -140,6 +140,52 @@
       }
     ]
   },
+  "other_revenue": {
+    "dataset": "other_revenue",
+    "file": "other_revenue.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Group",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Line",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Pool",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Amount",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "NZD000"
+      }
+    ],
+    "hierarchies": [
+      {
+        "name": "Other revenue",
+        "levels": [
+          "Group",
+          "Line"
+        ]
+      }
+    ]
+  },
   "capex": {
     "dataset": "capex",
     "file": "capex.csv",

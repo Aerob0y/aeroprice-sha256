@@ -1,9 +1,9 @@
 /** Every calculation node the engine knows about. */
 import type { CalcNode } from "../contracts/node.js";
 import type { Table } from "../contracts/table.js";
-import { allocatedNode, allocationNode } from "./nodes/allocation.js";
+import { allocatedId, allocatedNode, allocationNode } from "./nodes/allocation.js";
 import { ASSET_ROLL, assetRollNode } from "./nodes/assetRoll.js";
-import { buildingBlocksNode } from "./nodes/buildingBlocks.js";
+import { buildingBlocks } from "./nodes/buildingBlocks.js";
 import { chargeVolumesNode } from "./nodes/chargeVolumes.js";
 import { inputNodes } from "./nodes/inputs.js";
 import { periodsNode } from "./nodes/periods.js";
@@ -37,7 +37,8 @@ export function modelNodes(datasets: Readonly<Record<string, Table>>): CalcNode[
   const allocation = nodes.includes(allocationNode);
   const pricing = allocation && has(datasets.parameters, "Parameter", "Value") && has(datasets.assets, "Asset ID", "Opening book value") && has(datasets.asset_classes, "Life years") && has(datasets.capex, "Amount", "Commissioning date") && has(datasets.opex, "Amount", "Pool");
   if (pricing) {
-    nodes.push(assetRollNode, allocatedNode(ASSET_ROLL, ASSET_ROLL), buildingBlocksNode);
+    const otherRevenue = nodes.some((n) => n.id === allocatedId("other_revenue"));
+    nodes.push(assetRollNode, allocatedNode(ASSET_ROLL, ASSET_ROLL), buildingBlocks(otherRevenue));
     if (charges) nodes.push(periodsNode, pricesNode);
   }
   return nodes;

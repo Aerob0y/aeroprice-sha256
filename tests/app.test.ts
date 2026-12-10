@@ -27,7 +27,7 @@ function run() {
 describe("input nodes", () => {
   it("make one node per dataset with facts, and all run on Southlake (covers CALC-IN-001)", () => {
     const { engine, report } = run();
-    expect(engine.order).toEqual(["allocators", "asset_classes", "assets", "capex", "opex", "parameters", "traffic"].map(inputNodeId));
+    expect(engine.order).toEqual(["allocators", "asset_classes", "assets", "capex", "opex", "other_revenue", "parameters", "traffic"].map(inputNodeId));
     expect(report.errors).toEqual({});
   });
 

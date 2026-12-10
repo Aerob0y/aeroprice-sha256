@@ -233,7 +233,8 @@ to-do list.
 **Pitfalls.** Do not net other revenue off a till that also prices that revenue as a charge. Decide explicitly, per
 line, whether it is "other revenue" or a priced unit.
 
-**aeroprice today.** Not modelled.
+**aeroprice today.** `other_revenue` dataset, allocated like costs and netted off the requirement before tax
+(CALC-BB-002).
 
 ---
 
@@ -576,7 +577,7 @@ weights and assembled published charges are not built.
 | 2 | NPV form with year-by-year RAB (allocation transfers) | Yes | Sum-of-blocks form; equivalence untested |
 | 3 | Unlevered regulatory tax, tax book, rate as parameter | Yes (rate hard-coded in the spreadsheets) | Tax in CALC-BB-001 |
 | 4 | Revaluation on/off by till or allocator | One model | Class flag only |
-| 5 | Other revenue netted after tax | One model | No |
+| 5 | Other revenue netted after tax | One model | Yes, before tax (same result) |
 | 6 | Locked past years, implicit wash-up | One model | No |
 | 7 | Capex timing wash-up carried to next period | One model | Versions only |
 | 8 | Tilt per till, hand-set profiles | One model per till; other global | Global CPI or Flat |

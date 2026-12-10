@@ -77,6 +77,28 @@ A dated row applies to that financial year's step (the first year of a period ha
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
 
+## Other revenue
+
+Some regulated revenue is not from a priced charge: airline leases and agency rental in the terminal, GA parking and
+hangar fees, and so on. The optional `other_revenue` dataset holds those lines (Version, Date, Group, Line, Pool,
+Amount in $000). Like opex, each line starts in a Pool and is spread along the allocation routes as
+`allocated:other_revenue`, so it lands on the same end points as the costs it helps pay for.
+
+Building blocks net it off **before tax**: requirement = opex + depreciation - revaluation + return + tax - other
+revenue. Tax is unchanged, because the till still earns the full requirement (charges plus other revenue) and so has
+the same taxable income; other revenue is in the tax base. Equivalently the after-tax requirement falls by other
+revenue x (1 - tax rate). The building blocks show it as a negative "Other revenue" part, beside revaluation. `prices`
+shows each charge's share (by the charge's Share of its end point) as "Other revenue", so Revenue + Other revenue is
+the confirmation revenue. In "days" timing it arrives on the revenue dates.
+
+Choices made (for Michael to confirm):
+
+- Other revenue is a separate dataset rather than rows in `opex` with a negative sign, so its lines stay visible and
+  it can be told apart from cost recharges (Southlake's utilities recharge stays a negative opex line).
+- Each line must not also be priced as a charge (the pricing-mechanics pitfall): Southlake's GA line is parking and
+  hangar fees, not landings, which stay priced charges.
+- Other revenue larger than an end point's costs gives a negative requirement and price; this is not stopped.
+
 ## Cash-flow timing by days (disclosure template)
 
 `cashFlowTiming` "days" prices on the Commerce Commission information-disclosure pricing template's timing, so the
