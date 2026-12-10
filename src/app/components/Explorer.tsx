@@ -38,6 +38,12 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
   };
 }
 
+/** The spec with a baseline version set (or cleared); `baseline` is left out rather than undefined when cleared. */
+function withBaseline(spec: ChartSpec, baseline: string | undefined): ChartSpec {
+  const { baseline: _old, ...rest } = spec;
+  return baseline ? { ...rest, baseline } : rest;
+}
+
 function distinct(table: Table, col: string): string[] {
   if (!table.columns.some((c) => c.name === col)) return [];
   return [...new Set(table.rows.map((r) => (r[col] === null ? BLANK : String(r[col]))))].sort(naturalSort);
@@ -71,6 +77,7 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
   const splitValue = spec.drill ? `h:${spec.drill.hierarchy}` : spec.series ? `d:${spec.series}` : "";
   const unit = facts.find((f) => f.name === spec.measure)?.unit;
+  const versions = distinct(table, "Version");
 
   return (
     <div className="explorer">
@@ -102,6 +109,15 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
             {dims.map((d) => <option key={d.name} value={`d:${d.name}`}>{d.name}</option>)}
           </select>
         </label>
+        {versions.length > 1 && (
+          <label>
+            Baseline
+            <select value={spec.baseline ?? ""} onChange={(e) => onChange(withBaseline(spec, e.target.value || undefined))}>
+              <option value="">None</option>
+              {versions.map((v) => <option key={v}>{v}</option>)}
+            </select>
+          </label>
+        )}
         <label>
           Chart
           <select value={spec.type} onChange={(e) => set({ type: e.target.value as ChartSpec["type"] })}>

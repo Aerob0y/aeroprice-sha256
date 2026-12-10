@@ -1,0 +1,17 @@
+# Graphing: detail
+
+Choices made where an issue left room for more than one reading. Each is listed for Michael in the pull request.
+
+## House rules (#40, catalogue C00)
+
+- **Fixed colours** are for the capex `Group` values named in C00 (Terminal, Commercial, Landside, Corporate, Airfield,
+  Utilities), taken from the eight-colour palette. Any other series takes the colours left over, in the natural order
+  of every value the series column holds before the user's filters (but after a drill-down), so removing a series never
+  recolours the rest. When there are more values than colours left, colours go in the order shown instead (and may
+  repeat); "Other" is grey (#9c9a92).
+- **Baseline** is a new optional `baseline` field in the chart spec, picked from a "Baseline" list next to the chart
+  type. Its rows are kept even when the version filter leaves that version out; every other filter still applies. On
+  bar charts the baseline is drawn as a dashed line over the bars (bars cannot be dashed), stacked on its own when the
+  chart stacks.
+- **Negative bars** already kept their fill in ECharts; the rule is now written down and tested. There is no xlsx export
+  yet, so "invert if negative off" in xlsx (GRC-00a) waits for that export.

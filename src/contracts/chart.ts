@@ -20,6 +20,8 @@ export const ChartSpec = z.object({
   /** Drill-down: a hierarchy name and the members chosen so far, top first. Overrides `series`. */
   drill: z.object({ hierarchy: z.string(), path: z.array(z.string()) }).nullable().default(null),
   type: z.enum(["bar", "stacked", "line", "area"]).default("stacked"),
+  /** A second version to compare against: drawn dashed in each series' colour and left out of the legend. */
+  baseline: z.string().optional(),
 });
 export type ChartSpec = z.infer<typeof ChartSpec>;
 
@@ -36,6 +38,14 @@ export interface ChartData {
   }[];
   /** The column used for series, after drill-down; null for a single total. */
   seriesColumn: string | null;
-  /** When several versions are shown: every version shown (natural order) and the chosen one, drawn solid. */
-  versions?: { list: string[]; primary: string } | null;
+  /**
+   * When several versions are shown: every version shown (natural order), the chosen one, drawn solid, and the
+   * baseline, if one is chosen, drawn dashed and left out of the legend.
+   */
+  versions?: { list: string[]; primary: string; baseline?: string } | null;
+  /**
+   * Every value the series could take, and every version, before the user's filters (natural order). Colours are
+   * given from these, so a series keeps its colour when a filter removes others.
+   */
+  domain?: { groups: string[]; versions: string[] };
 }

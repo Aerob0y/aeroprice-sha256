@@ -16,10 +16,13 @@ flowchart LR
 Charts use Arial, no gridlines, the legend below the plot, and eight fixed categorical colours; a ninth series and
 beyond fold into "Other". Zoom with the mouse wheel, by dragging, or with the slider; the toolbar resets and saves PNG.
 
-<<<<<<< HEAD
-Charts to add next, with a spec for each: [catalogue](catalogue.md).
-=======
 Versions are compared, never added: with several versions on, each series is split into one series per version
 (numbers table and CSV too). The chosen version is solid; the others are dashed (lines) or faded (bars) in the same
 colour, each in its own stack.
->>>>>>> origin/ai/4-versions-not-summed
+
+House rules for every chart (catalogue C00): a negative bar keeps its series' fill; a series keeps its colour when
+filters remove others, and the class groups (Terminal, Commercial, Landside, Corporate, Airfield, Utilities) have
+fixed colours; "Other" is grey. A baseline version, picked next to the chart type, is drawn as a thinner dashed line in
+each series' colour, left out of the legend and named in the subtitle. Choices made: [detail](detail.md).
+
+Charts to add next, with a spec for each: [catalogue](catalogue.md).

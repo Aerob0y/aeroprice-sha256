@@ -57,16 +57,26 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
   const measure = table.columns.find((c) => c.name === spec.measure);
   if (!measure || measure.role !== "fact") throw new Error(`Chart "${spec.title}": "${spec.measure}" is not a fact column`);
   const { seriesColumn, drillFilters, levels } = drillState(table, spec);
-  const kept = table.rows.filter(
+  const hasVersion = table.columns.some((c) => c.name === VERSION) && spec.x !== VERSION && seriesColumn !== VERSION;
+  // A baseline version is kept even when the version filter leaves it out; every other filter still applies.
+  const baseline = hasVersion && spec.baseline ? spec.baseline : null;
+  const onPath = table.rows.filter(
     (row) =>
-      !Object.entries(spec.filters).some(([col, keep]) => !keep.includes(label(row, col, null))) &&
       !Object.entries(drillFilters).some(([col, m]) => label(row, col, levels) !== m) &&
       row[spec.measure] !== null &&
       row[spec.measure] !== undefined,
   );
-  const hasVersion = table.columns.some((c) => c.name === VERSION) && spec.x !== VERSION && seriesColumn !== VERSION;
+  const kept = onPath.filter((row) =>
+    !Object.entries(spec.filters).some(
+      ([col, keep]) => !keep.includes(label(row, col, null)) && !(col === VERSION && label(row, VERSION, null) === baseline),
+    ),
+  );
   const versionList = hasVersion ? [...new Set(kept.map((r) => label(r, VERSION, null)))].sort(naturalSort) : [];
   const byVersion = versionList.length > 1;
+  const domain = {
+    groups: [...new Set(onPath.map((r) => (seriesColumn ? label(r, seriesColumn, levels) : spec.measure)))].sort(naturalSort),
+    versions: hasVersion ? [...new Set(table.rows.map((r) => label(r, VERSION, null)))].sort(naturalSort) : [],
+  };
 
   const sums = new Map<string, Map<string, Decimal>>();
   const keys = new Map<string, { group: string; version: string | null }>();
@@ -90,9 +100,11 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
       values: categories.map((c) => sums.get(key)!.get(c)?.toString() ?? null),
       ...(version === null ? {} : { group, version }),
     }));
-  const chosen = spec.filters[VERSION]?.find((v) => versionList.includes(v));
-  const primary = chosen ?? (versionList.includes("Base") ? "Base" : versionList[0]!);
-  return { categories, series, seriesColumn, versions: byVersion ? { list: versionList, primary } : null };
+  const candidates = versionList.filter((v) => v !== baseline);
+  const chosen = spec.filters[VERSION]?.find((v) => candidates.includes(v));
+  const primary = chosen ?? (candidates.includes("Base") ? "Base" : (candidates[0] ?? versionList[0]!));
+  const versions = byVersion ? { list: versionList, primary, ...(baseline && baseline !== primary && versionList.includes(baseline) ? { baseline } : {}) } : null;
+  return { categories, series, seriesColumn, versions, domain };
 }
 
 /** Chart data as CSV text: one row per category, one column per series (one per version when several are shown). */
