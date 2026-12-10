@@ -42,7 +42,7 @@ describe("cancelling a run", () => {
     expect(r.cancelled).toBe(true);
     expect(r.ran).toHaveLength(2);
     expect(engine.run(changed).outputHashes).toEqual(fresh);
-  });
+  }, 30_000); // several full Southlake runs; the CI runners take about 6 s
 });
 
 describe("per-node events", () => {
