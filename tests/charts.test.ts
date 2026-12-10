@@ -2,9 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { Engine } from "../src/engine/engine.js";
-import { aggregate } from "../src/graphing/aggregate.js";
+import { aggregate, toCsv } from "../src/graphing/aggregate.js";
+import { axisScale, unitWords } from "../src/graphing/units.js";
+import { defaultSpec } from "../src/app/components/Explorer.js";
 import type { ChartData, ChartSpec } from "../src/contracts/chart.js";
-import { chartOption, FIXED_COLOURS, foldOther, OTHER_COLOUR, seriesStyles } from "../src/app/components/Chart.js";
+import { chartOption, chartScale, FIXED_COLOURS, foldOther, OTHER_COLOUR, seriesStyles } from "../src/app/components/Chart.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { southlakeState } from "./southlake.js";
 
@@ -73,5 +75,65 @@ describe("chart house rules", () => {
     expect(legend).toContain("Terminal (Board)");
     expect(legend).not.toContain("Terminal (Base)");
     expect(option.title.subtext).toContain("Dashed: baseline");
+  });
+});
+
+describe("units", () => {
+  const subtitle = (node: string, over: Partial<ChartSpec> = {}) => {
+    const table = engine.result(node);
+    const spec = { ...defaultSpec(table, node, node), ...over };
+    return chartOption(aggregate(table, spec), spec.type, spec.title, undefined, false).title.subtext;
+  };
+
+  it("shows units in words, scaled from the largest value (covers GRA-009)", () => {
+    // Every fact of every Southlake result, in its tab's default chart: no raw unit codes.
+    for (const node of engine.order) {
+      const table = engine.result(node);
+      for (const f of table.columns.filter((c) => c.role === "fact")) {
+        expect(subtitle(node, { measure: f.name }), `${node} ${f.name}`).not.toMatch(/NZD000|\$000|by basis|see Unit|unit of basis/i);
+      }
+    }
+    expect(subtitle(inputNodeId("capex"))).toMatch(/^\$m|^\$k/);
+    expect(subtitle("charge_volumes")).toBe("passengers");
+    expect(subtitle(inputNodeId("parameters"))).toBe("%");
+    expect(subtitle("prices")).toMatch(/^(\$|cents) per passenger/);
+    // Money: $m, then $k, then $. Prices: $ then cents. Rates: % with enough decimals.
+    expect(axisScale("NZD000", 12_000, 1).label).toBe("$m");
+    expect(axisScale("NZD000", 12_000, 1).factor).toBe(0.001);
+    expect(axisScale("NZD000", 12, 1).label).toBe("$k");
+    expect(axisScale("$000", 0.5, 0.5)).toMatchObject({ label: "$", factor: 1000 });
+    expect(axisScale("$ per passenger", 14.2, 1).label).toBe("$ per passenger");
+    expect(axisScale("$ per MCTOW tonne", 0.4, 0.1)).toMatchObject({ label: "cents per MCTOW tonne", factor: 100 });
+    expect(axisScale("rate", 0.08, 0.0004)).toMatchObject({ label: "%", factor: 100, decimals: 2 });
+    expect(axisScale("share", 0.6, 0.1).decimals).toBe(1);
+    // The axis reaches the largest stack, not the largest segment.
+    const data: ChartData = { categories: ["FY1"], seriesColumn: "G", unit: "NZD000", series: [{ name: "A", values: ["600"] }, { name: "B", values: ["500"] }] };
+    expect(chartScale(data, "stacked", data.unit).label).toBe("$m");
+    expect(chartScale(data, "bar", data.unit).label).toBe("$k");
+  });
+
+  it("takes each row's unit from the column it points at, and never stacks different units (covers GRA-010)", () => {
+    const volumes = engine.result("charge_volumes");
+    const spec = defaultSpec(volumes, "charge_volumes", "Charge volumes");
+    expect(aggregate(volumes, { ...spec, filters: { ...spec.filters, Basis: ["Movements"] } }).unit).toBe("movements");
+    expect(aggregate(volumes, { ...spec, filters: { ...spec.filters, Basis: ["MCTOW"] } }).unit).toBe("MCTOW tonnes");
+    const mixed = { ...spec, filters: { Version: ["Base"] } };
+    expect(() => aggregate(volumes, mixed)).toThrow(/different units .*cannot be added or stacked.*Pick one Basis/);
+    expect(() => aggregate(volumes, { ...mixed, type: "line" })).toThrow(/different units/);
+    // Split by Basis, side by side: allowed, each basis its own series.
+    const split = aggregate(volumes, { ...mixed, series: "Basis", type: "bar" });
+    expect(split.series.map((s) => s.name)).toEqual(["MCTOW", "Movements", "Passengers"]);
+    expect(split.unit).toBe("MCTOW tonnes / movements / passengers");
+    // Prices per unit of basis: the basis in words.
+    const prices = engine.result("prices");
+    const p = defaultSpec(prices, "prices", "Prices");
+    expect(aggregate(prices, { ...p, filters: { ...p.filters, Basis: ["MCTOW"] } }).unit).toBe("$ per MCTOW tonne");
+  });
+
+  it("names the unit in the numbers table and CSV (covers GRA-011)", () => {
+    const data = aggregate(capexTable, capex());
+    expect(unitWords(data.unit)).toBe("NZD thousands");
+    expect(toCsv(data, "FY").split("\n")[0]).toMatch(/^FY \(values in NZD thousands\),Airfield/);
+    expect(unitWords("rate")).toContain("%");
   });
 });

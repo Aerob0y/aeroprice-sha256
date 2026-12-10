@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import type { ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, BLANK, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
+import { unitWords } from "../../graphing/units.js";
 import { Chart } from "./Chart.js";
 
 const fmt = (v: string | null) => (v === null ? "" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
@@ -76,7 +77,6 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
 
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
   const splitValue = spec.drill ? `h:${spec.drill.hierarchy}` : spec.series ? `d:${spec.series}` : "";
-  const unit = facts.find((f) => f.name === spec.measure)?.unit;
   const versions = distinct(table, "Version");
 
   return (
@@ -165,7 +165,6 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
           data={data}
           type={spec.type}
           title={spec.title}
-          unit={unit}
           onPick={
             spec.drill && drill && !drill.atBottom
               ? (name) => set({ drill: { ...spec.drill!, path: [...spec.drill!.path.slice(0, drill.levels!.indexOf(drill.seriesColumn!)), name] } })
@@ -183,6 +182,7 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
       {showTable && data && (
         <div className="table-wrap">
           <table className="numbers">
+            {data.unit && <caption>Values in {unitWords(data.unit)}</caption>}
             <thead>
               <tr>
                 <th>{data.seriesColumn ?? ""}</th>

@@ -23,6 +23,7 @@ colour, each in its own stack.
 House rules for every chart (catalogue C00): a negative bar keeps its series' fill; a series keeps its colour when
 filters remove others, and the class groups (Terminal, Commercial, Landside, Corporate, Airfield, Utilities) have
 fixed colours; "Other" is grey. A baseline version, picked next to the chart type, is drawn as a thinner dashed line in
-each series' colour, left out of the legend and named in the subtitle. Choices made: [detail](detail.md).
+each series' colour, left out of the legend and named in the subtitle. Units are shown in words and scaled per axis ($m, $k, $; $ or cents; % with enough decimals);
+rows in different units (charge bases) are never stacked. Choices made: [detail](detail.md).
 
 Charts to add next, with a spec for each: [catalogue](catalogue.md).

@@ -15,3 +15,17 @@ Choices made where an issue left room for more than one reading. Each is listed 
   chart stacks.
 - **Negative bars** already kept their fill in ECharts; the rule is now written down and tested. There is no xlsx export
   yet, so "invert if negative off" in xlsx (GRC-00a) waits for that export.
+
+## Units (#11, catalogue C00)
+
+- **No node changes.** A unit that points at a column ("by basis", "see Unit", "$ per unit of basis") is read per
+  row by graphing (`src/graphing/units.ts`), so the calculation nodes and golden results stay as they are.
+- **Bases in words:** Passengers, Movements and MCTOW show as "passengers", "movements" and "MCTOW tonnes" ("$ per
+  passenger" and so on for prices).
+- **Mixed units** (e.g. all three bases): stacked bars and stacked area refuse with a reason; side-by-side bars and
+  lines are allowed only when the series or the x axis is the column holding the unit (split by Basis), and the
+  subtitle then lists the units. "rate" and "share" are both shown as %, so parameters can share one axis.
+- **Scale** is picked from the largest value the axis must reach (the tallest stack when stacked), which stands in for
+  the largest tick. NZD is shown as "$" ($m, $k, $); other currencies keep their code.
+- **Numbers table and CSV** keep the exact stored values, so they name the stored unit in words ("NZD thousands"; a
+  rate as a fraction): a caption over the table, and the first CSV header cell ("FY (values in NZD thousands)").

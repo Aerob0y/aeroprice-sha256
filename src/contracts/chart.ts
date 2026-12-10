@@ -48,4 +48,6 @@ export interface ChartData {
    * given from these, so a series keeps its colour when a filter removes others.
    */
   domain?: { groups: string[]; versions: string[] };
+  /** The unit of the values drawn (raw, e.g. "NZD000", "passengers", "$ per passenger"); null when unknown. */
+  unit?: string | null;
 }

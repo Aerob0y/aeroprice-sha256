@@ -6,6 +6,7 @@
 import Decimal from "decimal.js";
 import type { ChartData, ChartSpec } from "../contracts/chart.js";
 import type { Table } from "../contracts/table.js";
+import { displayKey, rowUnit, unitWords } from "./units.js";
 
 export const BLANK = "(blank)";
 
@@ -71,6 +72,7 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
       ([col, keep]) => !keep.includes(label(row, col, null)) && !(col === VERSION && label(row, VERSION, null) === baseline),
     ),
   );
+  const unit = chartUnit(table, spec, kept, seriesColumn);
   const versionList = hasVersion ? [...new Set(kept.map((r) => label(r, VERSION, null)))].sort(naturalSort) : [];
   const byVersion = versionList.length > 1;
   const domain = {
@@ -104,13 +106,36 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
   const chosen = spec.filters[VERSION]?.find((v) => candidates.includes(v));
   const primary = chosen ?? (candidates.includes("Base") ? "Base" : (candidates[0] ?? versionList[0]!));
   const versions = byVersion ? { list: versionList, primary, ...(baseline && baseline !== primary && versionList.includes(baseline) ? { baseline } : {}) } : null;
-  return { categories, series, seriesColumn, versions, domain };
+  return { categories, series, seriesColumn, versions, domain, unit };
 }
 
-/** Chart data as CSV text: one row per category, one column per series (one per version when several are shown). */
+/**
+ * The unit of the rows a chart draws. Rows in different units (charge volumes across bases) are never added or
+ * stacked: they may be drawn side by side or as lines only when the units are the series or the x axis.
+ */
+function chartUnit(table: Table, spec: ChartSpec, rows: Table["rows"], seriesColumn: string | null): string | null {
+  const { column, of } = rowUnit(table, spec.measure);
+  const units = [...new Set(rows.map(of))].sort(naturalSort);
+  const keys = new Set(units.map(displayKey));
+  if (keys.size <= 1) return units[0] || null;
+  const split = column !== null && (seriesColumn === column || spec.x === column);
+  if (!split || spec.type === "stacked" || spec.type === "area") {
+    throw new Error(
+      `Chart "${spec.title}": ${spec.measure} is in different units (${units.join(", ")}), which cannot be added or stacked. ` +
+        `Pick one ${column ?? "unit"}${column ? `, or split by ${column} with side-by-side bars or lines` : ""}.`,
+    );
+  }
+  return units.join(" / ");
+}
+
+/**
+ * Chart data as CSV text: one row per category, one column per series (one per version when several are shown).
+ * The first header cell names the unit, when known.
+ */
 export function toCsv(data: ChartData, xName: string): string {
   const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const lines = [[xName, ...data.series.map((s) => s.name)].map(esc).join(",")];
+  const words = unitWords(data.unit);
+  const lines = [[words ? `${xName} (values in ${words})` : xName, ...data.series.map((s) => s.name)].map(esc).join(",")];
   data.categories.forEach((c, i) => lines.push([c, ...data.series.map((s) => s.values[i] ?? "")].map(esc).join(",")));
   return lines.join("\n") + "\n";
 }

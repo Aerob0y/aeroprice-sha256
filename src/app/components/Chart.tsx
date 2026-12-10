@@ -7,6 +7,7 @@
 import * as echarts from "echarts";
 import { useEffect, useRef } from "react";
 import type { ChartData } from "../../contracts/chart.js";
+import { axisScale, type AxisScale } from "../../graphing/units.js";
 
 /** Categorical colours in fixed order (validated palette, light mode). A 9th series folds into "Other". */
 export const SERIES_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
@@ -91,6 +92,38 @@ export function seriesStyles(data: ChartData, type: "bar" | "stacked" | "line" |
 
 type ChartType = "bar" | "stacked" | "line" | "area";
 
+/**
+ * The axis scale for chart data, chosen from the largest value the axis must reach (the largest stack when the chart
+ * stacks) and the smallest non-zero value (so no rate shows as 0.0%).
+ */
+export function chartScale(data: ChartData, type: ChartType, unit: string | null | undefined): AxisScale {
+  const stacked = type === "stacked" || type === "area";
+  const styles = seriesStyles(data, type);
+  let largest = 0;
+  let smallest = 0;
+  const stacks = new Map<string, { pos: number; neg: number }>();
+  data.series.forEach((s, i) => {
+    s.values.forEach((v, c) => {
+      if (v === null) return;
+      const n = Number(v);
+      if (n !== 0 && (smallest === 0 || Math.abs(n) < smallest)) smallest = Math.abs(n);
+      if (!stacked) return void (largest = Math.max(largest, Math.abs(n)));
+      const key = `${styles[i]!.stack}|${c}`;
+      const t = stacks.get(key) ?? { pos: 0, neg: 0 };
+      if (n > 0) t.pos += n;
+      else t.neg -= n;
+      stacks.set(key, t);
+    });
+  });
+  for (const t of stacks.values()) largest = Math.max(largest, t.pos, t.neg);
+  return axisScale(unit, largest, smallest);
+}
+
+/** A value in an axis scale, with thousands separators. */
+export function scaled(v: number, scale: AxisScale): string {
+  return (v * scale.factor).toLocaleString("en-NZ", { maximumFractionDigits: scale.decimals });
+}
+
 /** The ECharts option for chart data (already folded). Pure, so the house rules can be tested without a browser. */
 export function chartOption(data: ChartData, type: ChartType, title: string, unit: string | undefined, pickable: boolean) {
   const styles = seriesStyles(data, type);
@@ -98,6 +131,7 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
   const stacked = type === "stacked" || type === "area";
   const isLine = type === "line" || type === "area";
   const baseline = data.versions?.baseline;
+  const scale = chartScale(data, type, unit ?? data.unit);
   const versionNote = data.versions && data.versions.list.length > (baseline ? 2 : 1) ? `Solid: ${data.versions.primary}; dashed or faded: other versions` : "";
   return {
     textStyle: { fontFamily: "Arial, Helvetica, sans-serif", color: "#3d3d3a" },
@@ -108,7 +142,7 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
       left: 0,
       top: 0,
       textStyle: { fontSize: 15, fontWeight: 600, color: "#1f1f1e" },
-      subtext: [unit, versionNote, baseline ? `Dashed: baseline (${baseline})` : ""].filter(Boolean).join(" · "),
+      subtext: [scale.label, versionNote, baseline ? `Dashed: baseline (${baseline})` : ""].filter(Boolean).join(" · "),
       subtextStyle: { color: "#73726c" },
     },
     legend: single
@@ -127,7 +161,7 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
     tooltip: {
       trigger: isLine ? "axis" : "item",
       axisPointer: { type: isLine ? "line" : "shadow" },
-      valueFormatter: (v: unknown) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 })),
+      valueFormatter: (v: unknown) => (v === null || v === undefined ? "–" : `${scaled(Number(v), scale)} ${scale.label}`.trim()),
     },
     toolbox: {
       right: 0,
@@ -145,7 +179,11 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
       type: "value",
       splitLine: { show: false },
       axisLine: { show: true, lineStyle: { color: "#c2c0b6" } },
-      axisLabel: { formatter: (v: number) => v.toLocaleString("en-NZ", { notation: Math.abs(v) >= 1e6 ? "compact" : "standard" }) },
+      // One unit per axis (named in the subtitle); counts in the millions stay compact.
+      axisLabel: {
+        formatter: (v: number) =>
+          scale.factor === 1 && Math.abs(v) >= 1e6 ? v.toLocaleString("en-NZ", { notation: "compact" }) : scaled(v, scale),
+      },
     },
     series: data.series.map((s, i) => {
       const { colour, secondary, baseline: isBaseline, dash, stack } = styles[i]!;
