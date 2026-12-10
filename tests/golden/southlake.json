@@ -1,0 +1,60 @@
+{
+  "hashes": {
+    "timegrid": "89cddfbda241ad2d560874890185c7be69b7204f27286b2a830e568c70ac4bf6",
+    "volumes": "84fcdfa197cf65c88157dd25cb5c68757c9053aea8825f2df51a88e4d012fc50"
+  },
+  "sample": {
+    "volumes": [
+      {
+        "fy": "FY2028",
+        "unit": "Jet",
+        "passengers": 1359078
+      },
+      {
+        "fy": "FY2028",
+        "unit": "Turboprop",
+        "passengers": 178239
+      },
+      {
+        "fy": "FY2029",
+        "unit": "Jet",
+        "passengers": 1400922
+      },
+      {
+        "fy": "FY2029",
+        "unit": "Turboprop",
+        "passengers": 179987
+      },
+      {
+        "fy": "FY2030",
+        "unit": "Jet",
+        "passengers": 1438448
+      },
+      {
+        "fy": "FY2030",
+        "unit": "Turboprop",
+        "passengers": 179739
+      },
+      {
+        "fy": "FY2031",
+        "unit": "Jet",
+        "passengers": 1489020
+      },
+      {
+        "fy": "FY2031",
+        "unit": "Turboprop",
+        "passengers": 185035
+      },
+      {
+        "fy": "FY2032",
+        "unit": "Jet",
+        "passengers": 1548356
+      },
+      {
+        "fy": "FY2032",
+        "unit": "Turboprop",
+        "passengers": 188921
+      }
+    ]
+  }
+}
