@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { Engine } from "../src/engine/engine.js";
-import { aggregate, runningTotal, toCsv } from "../src/graphing/aggregate.js";
+import { aggregate, columnValues, financialYearLabel, runningTotal, toCsv } from "../src/graphing/aggregate.js";
 import { ChartSpec as ChartSpecSchema } from "../src/contracts/chart.js";
 import { axisScale, unitWords } from "../src/graphing/units.js";
 import { sum, totals } from "../src/graphing/totals.js";
@@ -193,5 +193,38 @@ describe("cumulative", () => {
     expect(ChartSpecSchema.parse({ ...byProject, cumulative: true }).cumulative).toBe(true);
     const { cumulative: _c, ...old } = ChartSpecSchema.parse(byProject);
     expect(aggregate(capexTable, old).cumulative).toBeUndefined();
+  });
+});
+
+describe("date columns by financial year", () => {
+  it("groups a date column used across, as the split or as a filter by financial year (covers GRA-014)", () => {
+    const yem = { yearEndMonth: 6 };
+    expect(financialYearLabel("2027-06-30", 6)).toBe("FY2027");
+    expect(financialYearLabel("2027-07-01", 6)).toBe("FY2028");
+    expect(financialYearLabel("2027-12-31", 12)).toBe("FY2027");
+    // Capex across commissioning date, split by project: FY labels, not ISO dates.
+    const spec = capex({ x: "Commissioning date", series: "Project" });
+    const data = aggregate(capexTable, spec, yem);
+    expect(data.categories.length).toBeGreaterThan(1);
+    for (const c of data.categories) expect(c).toMatch(/^FY\d{4}$/);
+    // Same total as the plain FY view: grouping never loses or adds money.
+    const sumAll = (d: ChartData) => sum(d.series.flatMap((s) => s.values));
+    expect(sumAll(data)).toBe(sumAll(aggregate(capexTable, capex(), yem)));
+    // With cumulative on, the last running total per project equals its total.
+    const cum = aggregate(capexTable, { ...spec, cumulative: true }, yem);
+    expect(totals(cum).bySeries).toEqual(totals(data).bySeries);
+    // As the split.
+    const split = aggregate(capexTable, capex({ series: "Commissioning date" }), yem);
+    for (const s of split.series) expect(s.name).toMatch(/^FY\d{4}$/);
+    // Assets filter chips show financial years, and a filter on one keeps only that year's assets.
+    const assets = engine.result(inputNodeId("assets"));
+    const fys = columnValues(assets, "Commissioning date", yem);
+    expect(fys.length).toBeGreaterThan(1);
+    for (const v of fys) expect(v).toMatch(/^FY\d{4}$/);
+    const one = aggregate(assets, { ...capex(), node: inputNodeId("assets"), measure: "Cost", x: "Asset class", series: null, filters: { "Commissioning date": [fys[0]!] } }, yem);
+    const expected = assets.rows.filter((r) => financialYearLabel(String(r["Commissioning date"]), 6) === fys[0]).reduce((t, r) => t + Number(r.Cost), 0);
+    expect(Number(sum(one.series[0]!.values))).toBe(expected);
+    // Without a year-end month the exact dates stay.
+    expect(columnValues(assets, "Commissioning date")[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

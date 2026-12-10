@@ -47,3 +47,14 @@ Choices made where an issue left room for more than one reading. Each is listed 
   years before a series' first value stay empty.
 - With cumulative on, the Total column and the CSV Total row show each series' last running total (its total over the
   whole range), not the sum of the running totals. Bar labels still show each stack's height.
+
+## Dates by financial year (#6)
+
+- **Every date column** (type `date`: Commissioning date, Disposal date) is grouped by financial year wherever a chart
+  uses it (across, split by, filter chips), with the year-end month from Settings. The filter row says
+  "Commissioning date (FY)". An empty date stays "(blank)".
+- **Exact dates are not kept** in tooltips or the numbers table: a bar is a whole financial year, so one date per bar
+  would be misleading. The data tab still shows each row's exact date.
+- **The year-end month reaches graphing as an option** to `aggregate` (from the app's settings), not through the chart
+  spec, so a saved chart follows the model's setting. Graphing has its own small FY helper rather than importing the
+  calculation module's (modules talk only through contracts).

@@ -26,6 +26,7 @@ fixed colours; "Other" is grey. A baseline version, picked next to the chart typ
 each series' colour, left out of the legend and named in the subtitle. Units are shown in words and scaled per axis ($m, $k, $; $ or cents; % with enough decimals);
 rows in different units (charge bases) are never stacked. Stacked bars show their total on top; the numbers table
 has Total rows and a Total column, and "–" marks an empty cell. "Cumulative" turns every series into a running total
-along the x axis. Choices made: [detail](detail.md).
+along the x axis. A date column (e.g. Commissioning date) is grouped by financial year wherever it is used.
+Choices made: [detail](detail.md).
 
 Charts to add next, with a spec for each: [catalogue](catalogue.md).

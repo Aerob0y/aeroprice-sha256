@@ -25,6 +25,40 @@ export function naturalSort(a: string, b: string): number {
   return pa.length - pb.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
+/** Options that come from the model's settings rather than the chart spec. */
+export interface AggregateOptions {
+  /** The month the financial year ends in (1 to 12). When given, date columns are grouped by financial year. */
+  yearEndMonth?: number | undefined;
+}
+
+/**
+ * The financial year an ISO date falls in, labelled like the FY column ("FY2028"); a financial year is named by the
+ * calendar year it ends in. Text that is not an ISO date is returned unchanged.
+ */
+export function financialYearLabel(value: string, yearEndMonth: number): string {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(value);
+  if (!m) return value;
+  return `FY${Number(m[2]) > yearEndMonth ? Number(m[1]) + 1 : Number(m[1])}`;
+}
+
+/** The text a cell shows in a chart: a date column grouped by financial year when the year-end month is known. */
+export function cellLabel(table: Table, col: string, options: AggregateOptions = {}): (row: Table["rows"][number], levels?: readonly string[] | null) => string {
+  const isDate = table.columns.find((c) => c.name === col)?.type === "date";
+  const yem = options.yearEndMonth;
+  if (!isDate || !yem || yem < 1 || yem > 12) return (row, levels = null) => label(row, col, levels);
+  return (row) => {
+    const v = label(row, col, null);
+    return v === BLANK ? v : financialYearLabel(v, yem);
+  };
+}
+
+/** Every value a column shows in a chart (filter chips, series domain), in natural order. */
+export function columnValues(table: Table, col: string, options: AggregateOptions = {}): string[] {
+  if (!table.columns.some((c) => c.name === col)) return [];
+  const of = cellLabel(table, col, options);
+  return [...new Set(table.rows.map((r) => of(r)))].sort(naturalSort);
+}
+
 function label(row: Table["rows"][number], col: string, levels: readonly string[] | null): string {
   const v = row[col];
   if (v !== null && v !== undefined) return String(v);
@@ -55,10 +89,16 @@ export const VERSION = "Version";
  * Versions are compared, never added up: when the rows left after filters hold more than one version, and
  * neither x nor the series column is the version, every series is split by version.
  */
-export function aggregate(table: Table, spec: ChartSpec): ChartData {
+export function aggregate(table: Table, spec: ChartSpec, options: AggregateOptions = {}): ChartData {
   const measure = table.columns.find((c) => c.name === spec.measure);
   if (!measure || measure.role !== "fact") throw new Error(`Chart "${spec.title}": "${spec.measure}" is not a fact column`);
   const { seriesColumn, drillFilters, levels } = drillState(table, spec);
+  // Date columns read as financial years (GRA-014) wherever they are used: x axis, series or filter.
+  const labellers = new Map<string, ReturnType<typeof cellLabel>>();
+  const lab = (row: Table["rows"][number], col: string, lv: readonly string[] | null) => {
+    if (!labellers.has(col)) labellers.set(col, cellLabel(table, col, options));
+    return labellers.get(col)!(row, lv);
+  };
   const hasVersion = table.columns.some((c) => c.name === VERSION) && spec.x !== VERSION && seriesColumn !== VERSION;
   // A baseline version is kept even when the version filter leaves it out; every other filter still applies.
   const baseline = hasVersion && spec.baseline ? spec.baseline : null;
@@ -70,14 +110,14 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
   );
   const kept = onPath.filter((row) =>
     !Object.entries(spec.filters).some(
-      ([col, keep]) => !keep.includes(label(row, col, null)) && !(col === VERSION && label(row, VERSION, null) === baseline),
+      ([col, keep]) => !keep.includes(lab(row, col, null)) && !(col === VERSION && label(row, VERSION, null) === baseline),
     ),
   );
   const unit = chartUnit(table, spec, kept, seriesColumn);
   const versionList = hasVersion ? [...new Set(kept.map((r) => label(r, VERSION, null)))].sort(naturalSort) : [];
   const byVersion = versionList.length > 1;
   const domain = {
-    groups: [...new Set(onPath.map((r) => (seriesColumn ? label(r, seriesColumn, levels) : spec.measure)))].sort(naturalSort),
+    groups: [...new Set(onPath.map((r) => (seriesColumn ? lab(r, seriesColumn, levels) : spec.measure)))].sort(naturalSort),
     versions: hasVersion ? [...new Set(table.rows.map((r) => label(r, VERSION, null)))].sort(naturalSort) : [],
   };
 
@@ -85,8 +125,8 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
   const keys = new Map<string, { group: string; version: string | null }>();
   const cats = new Set<string>();
   for (const row of kept) {
-    const x = label(row, spec.x, null);
-    const group = seriesColumn ? label(row, seriesColumn, levels) : spec.measure;
+    const x = lab(row, spec.x, null);
+    const group = seriesColumn ? lab(row, seriesColumn, levels) : spec.measure;
     const version = byVersion ? label(row, VERSION, null) : null;
     const key = JSON.stringify([group, version]);
     keys.set(key, { group, version });

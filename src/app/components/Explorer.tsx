@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import type { ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
-import { aggregate, BLANK, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
+import { aggregate, BLANK, columnValues, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
 import { totals } from "../../graphing/totals.js";
 import { unitWords } from "../../graphing/units.js";
 import { Chart } from "./Chart.js";
@@ -67,8 +67,16 @@ function download(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: ChartSpec) => void; onSave?: (s: ChartSpec) => void }) {
+export function Explorer(props: {
+  table: Table;
+  spec: ChartSpec;
+  onChange: (s: ChartSpec) => void;
+  onSave?: (s: ChartSpec) => void;
+  /** The model's financial-year end month: date columns are grouped by financial year (GRA-014). */
+  yearEndMonth?: number | undefined;
+}) {
   const { table, spec, onChange } = props;
+  const options = { yearEndMonth: props.yearEndMonth };
   const [showTable, setShowTable] = useState(false);
   const facts = table.columns.filter((c) => c.role === "fact");
   const dims = table.columns.filter((c) => c.role === "dimension" || c.role === "attribute");
@@ -77,11 +85,11 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
 
   const { data, error, drill } = useMemo(() => {
     try {
-      return { data: aggregate(table, spec), drill: drillState(table, spec), error: null };
+      return { data: aggregate(table, spec, options), drill: drillState(table, spec), error: null };
     } catch (e) {
       return { data: null, drill: null, error: e instanceof Error ? e.message : String(e) };
     }
-  }, [table, spec]);
+  }, [table, spec, props.yearEndMonth]);
 
   const tableTotals = useMemo(() => (data ? totals(data) : null), [data]);
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
@@ -146,8 +154,8 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
         {filterCols.map((d) => (
           <FilterChips
             key={d.name}
-            name={d.name}
-            values={distinct(table, d.name)}
+            name={d.type === "date" && props.yearEndMonth ? `${d.name} (FY)` : d.name}
+            values={columnValues(table, d.name, options)}
             selected={spec.filters[d.name] ?? null}
             onChange={(sel) => {
               const filters = { ...spec.filters };
