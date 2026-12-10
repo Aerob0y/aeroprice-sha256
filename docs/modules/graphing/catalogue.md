@@ -51,7 +51,7 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 | [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Step 5 | Medium | #33 |
 | [C24](#c24-irr-against-wacc) | IRR against WACC | ComCom | Step 6 | High | #21 |
 | [C25](#c25-chart-options-filter-and-compare) | Chart options: filter and compare | Every chart | Now | High | #41 |
-| [C26](#c26-download-image) | Download image | Every chart | Now | High | #7 |
+| [C26](#c26-download-image) | Download image | Every chart | Now | High | #7 (built: GRA-016) |
 
 Left out on purpose: interest-rate history (needs an outside data file), the formula-map picture and model-flow
 diagrams (a separate feature, not a chart), the 2x2 slot picker itself (a UI layout, see C00 below), and client-only

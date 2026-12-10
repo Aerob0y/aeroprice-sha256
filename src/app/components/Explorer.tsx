@@ -3,13 +3,15 @@
  * (a dimension or a hierarchy you can drill into), the versions and filters,
  * and the chart type. Shows the chart and the numbers behind it.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, BLANK, columnValues, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
 import { totals } from "../../graphing/totals.js";
 import { unitWords } from "../../graphing/units.js";
-import { Chart } from "./Chart.js";
+import { chartContext, exportFileName } from "../../graphing/context.js";
+import { Chart, type ChartImageSource } from "./Chart.js";
+import { DownloadImage, today } from "./DownloadImage.js";
 
 /** A number with thousands separators; an empty cell shows "–" so missing never looks like zero. */
 const fmt = (v: string | null) => (v === null ? "–" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
@@ -74,10 +76,14 @@ export function Explorer(props: {
   onSave?: (s: ChartSpec) => void;
   /** The model's financial-year end month: date columns are grouped by financial year (GRA-014). */
   yearEndMonth?: number | undefined;
+  /** For the source line of a downloaded image: "aeroprice, <file name>, engine <version>". */
+  sourceNote?: string | undefined;
 }) {
   const { table, spec, onChange } = props;
   const options = { yearEndMonth: props.yearEndMonth };
   const [showTable, setShowTable] = useState(false);
+  const [showImage, setShowImage] = useState(false);
+  const imageSource = useRef<ChartImageSource | null>(null);
   const facts = table.columns.filter((c) => c.role === "fact");
   const dims = table.columns.filter((c) => c.role === "dimension" || c.role === "attribute");
   const hierarchies = table.hierarchies ?? [];
@@ -95,6 +101,9 @@ export function Explorer(props: {
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
   const splitValue = spec.drill ? `h:${spec.drill.hierarchy}` : spec.series ? `d:${spec.series}` : "";
   const versions = distinct(table, "Version");
+  // What the chart shows, in words: subtitle and file names (GRA-015).
+  const context = chartContext(spec, data, (col) => columnValues(table, col, options));
+  const fileName = (ext: string) => exportFileName(spec.title, context, today(), ext);
 
   return (
     <div className="explorer">
@@ -186,6 +195,8 @@ export function Explorer(props: {
           data={data}
           type={spec.type}
           title={spec.title}
+          context={context}
+          imageSource={imageSource}
           onPick={
             spec.drill && drill && !drill.atBottom
               ? (name) => set({ drill: { ...spec.drill!, path: [...spec.drill!.path.slice(0, drill.levels!.indexOf(drill.seriesColumn!)), name] } })
@@ -195,10 +206,15 @@ export function Explorer(props: {
       )}
 
       <div className="actions">
-        <button onClick={() => data && download(`${spec.title}.csv`, toCsv(data, spec.x), "text/csv")}>Export CSV</button>
+        <button disabled={!data} onClick={() => setShowImage(!showImage)}>Download image</button>
+        <button disabled={!data} onClick={() => data && download(fileName("csv"), toCsv(data, spec.x), "text/csv")}>Download data (CSV)</button>
         <button onClick={() => setShowTable(!showTable)}>{showTable ? "Hide numbers" : "Show numbers"}</button>
         {props.onSave && <button onClick={() => props.onSave!(spec)}>Save chart to model</button>}
       </div>
+
+      {showImage && data && (
+        <DownloadImage source={imageSource} fileName={fileName("x").replace(/\.x$/, "")} sourceNote={props.sourceNote ?? "aeroprice"} onClose={() => setShowImage(false)} />
+      )}
 
       {showTable && data && (
         <div className="table-wrap">

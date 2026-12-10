@@ -1,6 +1,6 @@
 /**
  * Draws chart data with ECharts: zoom (wheel, drag, slider), hover tooltip, legend
- * toggles, save as PNG. Clicking a bar or point calls onPick with its series name,
+ * toggles; images are saved with the Download image form (imageExport.ts). Clicking a bar or point calls onPick with its series name,
  * which the explorer uses to drill down. Styling: Arial, no gridlines, legend
  * below the plot so it never overlaps the data.
  */
@@ -126,7 +126,7 @@ export function scaled(v: number, scale: AxisScale): string {
 }
 
 /** The ECharts option for chart data (already folded). Pure, so the house rules can be tested without a browser. */
-export function chartOption(data: ChartData, type: ChartType, title: string, unit: string | undefined, pickable: boolean) {
+export function chartOption(data: ChartData, type: ChartType, title: string, unit: string | undefined, pickable: boolean, context: string[] = []) {
   const styles = seriesStyles(data, type);
   const single = data.series.length === 1;
   const stacked = type === "stacked" || type === "area";
@@ -143,7 +143,8 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
       left: 0,
       top: 0,
       textStyle: { fontSize: 15, fontWeight: 600, color: "#1f1f1e" },
-      subtext: [scale.label, data.cumulative ? "cumulative" : "", versionNote, baseline ? `Dashed: baseline (${baseline})` : ""].filter(Boolean).join(" · "),
+      // What the chart shows (GRA-015): unit, then versions, drill path and filters, then how it is drawn.
+      subtext: [scale.label, ...context, data.cumulative ? "cumulative" : "", versionNote, baseline ? `Dashed: baseline (${baseline})` : ""].filter(Boolean).join(" · "),
       subtextStyle: { color: "#73726c" },
     },
     legend: single
@@ -170,7 +171,6 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
       feature: {
         dataZoom: { yAxisIndex: "none", title: { zoom: "Zoom", back: "Undo zoom" } },
         restore: { title: "Reset" },
-        saveAsImage: { title: "Save PNG", pixelRatio: 2, name: title.replace(/[^\w -]+/g, "") },
       },
     },
     grid: { left: 8, right: 16, top: 56, bottom: single ? 48 : 80, containLabel: true },
@@ -249,6 +249,12 @@ function totalLabels(data: ChartData, styles: ReturnType<typeof seriesStyles>, s
   }));
 }
 
+/** What the Download image form reads from the chart on the page: its option and the zoom range shown. */
+export interface ChartImageSource {
+  option: () => ReturnType<typeof chartOption>;
+  zoom: () => { start: number; end: number; from: string; to: string } | null;
+}
+
 export function Chart(props: {
   data: ChartData;
   type: "bar" | "stacked" | "line" | "area";
@@ -256,6 +262,10 @@ export function Chart(props: {
   unit?: string | undefined;
   onPick?: ((series: string) => void) | undefined;
   height?: number;
+  /** Versions, drill path and filters in words, shown in the subtitle. */
+  context?: string[] | undefined;
+  /** Filled with a way to read the chart for the Download image form. */
+  imageSource?: { current: ChartImageSource | null } | undefined;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
@@ -284,8 +294,23 @@ export function Chart(props: {
     if (!c) return;
     const data = foldOther(props.data);
     shown.current = data;
-    c.setOption(chartOption(data, props.type, props.title, props.unit, !!pick.current), { notMerge: true });
-  }, [props.data, props.type, props.title, props.unit]);
+    const option = chartOption(data, props.type, props.title, props.unit, !!pick.current, props.context);
+    c.setOption(option, { notMerge: true });
+    if (props.imageSource) {
+      props.imageSource.current = {
+        option: () => option,
+        zoom: () => {
+          const z = (c.getOption() as { dataZoom?: { start?: number; end?: number; startValue?: number; endValue?: number }[] }).dataZoom?.[0];
+          const start = z?.start ?? 0, end = z?.end ?? 100;
+          if (start <= 0 && end >= 100) return null;
+          const last = data.categories.length - 1;
+          const from = data.categories[Math.max(0, Math.min(last, z?.startValue ?? Math.round((start / 100) * last)))]!;
+          const to = data.categories[Math.max(0, Math.min(last, z?.endValue ?? Math.round((end / 100) * last)))]!;
+          return { start, end, from, to };
+        },
+      };
+    }
+  }, [props.data, props.type, props.title, props.unit, (props.context ?? []).join("\u0000")]);
 
   return <div ref={el} className="chart" style={{ height: props.height ?? 420 }} />;
 }

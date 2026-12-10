@@ -58,3 +58,20 @@ Choices made where an issue left room for more than one reading. Each is listed 
 - **The year-end month reaches graphing as an option** to `aggregate` (from the app's settings), not through the chart
   spec, so a saved chart follows the model's setting. Graphing has its own small FY helper rather than importing the
   calculation module's (modules talk only through contracts).
+
+## Download image and chart context (#7, catalogue C26)
+
+- **Buttons:** "Download image" opens the C26 form under the chart (format, size, sharpness, Clean, Save image, status
+  line); the CSV button is now "Download data (CSV)", as C26 names it. The issue's "Export PNG" label is covered by
+  this form (PNG is the default format). The unlabelled save icon is gone from the chart toolbar, so every image
+  carries its context; zoom and reset stay.
+- **Subtitle:** unit · versions · drill path "by" the split (or "by <split>") · filters · cumulative · version and
+  baseline notes. Version is not repeated as a filter; a filter that keeps every value is left out; more than three
+  values read "4 of 9 chosen". The chart title itself stays the tab's name.
+- **File names:** title, context and date, lower case with hyphens, cut at 150 characters
+  (`capex-base-aero-development-plan-by-group-pool-airfield-2026-12-10.png`). The CSV uses the same name.
+- **Source line:** "Source: aeroprice, <model name>, engine <version>, <date>"; the model name stands in for the file
+  name, as the app does not keep the name of the file it was opened from.
+- **Zoom:** the image keeps the zoom shown on the page and names its range ("FY2028 to FY2031") in the subtitle.
+- **Font scale** is min(width / 1000, height / 600), kept between 0.9 and 3; the subtitle wraps at its " · " breaks.
+- Index year and today's dollars (C25, #41) are not in the subtitle yet: they do not exist.

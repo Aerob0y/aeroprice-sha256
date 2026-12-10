@@ -10,6 +10,8 @@ import { defaultSpec } from "../src/app/components/Explorer.js";
 import type { ChartData, ChartSpec } from "../src/contracts/chart.js";
 import { chartOption, chartScale, FIXED_COLOURS, foldOther, OTHER_COLOUR, seriesStyles } from "../src/app/components/Chart.js";
 import { modelNodes } from "../src/calc/registry.js";
+import { chartContext, exportFileName } from "../src/graphing/context.js";
+import { fontScale, imageOption, renderImage, wrapParts } from "../src/app/components/imageExport.js";
 import { southlakeState } from "./southlake.js";
 
 function results() {
@@ -226,5 +228,55 @@ describe("date columns by financial year", () => {
     expect(Number(sum(one.series[0]!.values))).toBe(expected);
     // Without a year-end month the exact dates stay.
     expect(columnValues(assets, "Commissioning date")[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe("chart context and image download", () => {
+  const drilled = capex({ series: null, drill: { hierarchy: "Capital plan", path: ["Aero Development Plan"] }, filters: { Version: ["Base"], Pool: ["Airfield"] } });
+  const values = (col: string) => columnValues(capexTable, col);
+
+  it("names unit, versions, drill path and filters in the subtitle and file names (covers GRA-015)", () => {
+    const data = aggregate(capexTable, drilled);
+    const context = chartContext(drilled, data, values);
+    expect(context).toEqual(["Base", "Aero Development Plan by Group", "Pool: Airfield"]);
+    const subtitle = chartOption(data, "stacked", "Capex", undefined, false, context).title.subtext;
+    expect(subtitle).toMatch(/^\$(m|k) · Base · Aero Development Plan by Group · Pool: Airfield$/);
+    // Several versions are listed; a filter that keeps every value is not.
+    const two = capex({ filters: { Version: ["Base", "Board"], Pool: values("Pool") } });
+    expect(chartContext(two, aggregate(capexTable, two), values)).toEqual(["Base, Board", "by Group"]);
+    // Many values are counted, not listed.
+    const many = capex({ filters: { Version: ["Base"], Pool: values("Pool").slice(0, 4) } });
+    expect(chartContext(many, aggregate(capexTable, many), values).at(-1)).toBe(`Pool: 4 of ${values("Pool").length} chosen`);
+    expect(exportFileName("Capex", context, "2026-12-10", "png")).toBe("capex-base-aero-development-plan-by-group-pool-airfield-2026-12-10.png");
+    // No unlabelled save icon in the chart toolbar: images come from the Download image form.
+    expect(chartOption(data, "stacked", "Capex", undefined, false).toolbox.feature).not.toHaveProperty("saveAsImage");
+  });
+
+  it("draws the image from a hidden copy at the chosen size, on white, with title, subtitle, zoom and source (covers GRA-016)", () => {
+    const data = aggregate(capexTable, drilled);
+    const base = chartOption(foldOther(data), "stacked", "Capex", undefined, false, chartContext(drilled, data, values));
+    const source = "Source: aeroprice, Southlake Regional, engine 0.3.0, 2026-12-10";
+    const zoom = { start: 20, end: 80, from: "FY2028", to: "FY2031" };
+    const svg = renderImage(base, { width: 800, height: 600, clean: true, source, zoom }, "svg", 2, true);
+    expect(svg).toContain('width="800"');
+    expect(svg).toContain('height="600"');
+    for (const text of ["Capex", "Aero Development Plan by Group", "Pool: Airfield", "FY2028 to FY2031", source]) expect(svg).toContain(text.replace(/&/g, "&amp;"));
+    const opt = imageOption(base, { width: 800, height: 600, clean: true, source, zoom });
+    expect(opt.backgroundColor).toBe("#ffffff");
+    expect(opt.toolbox.show).toBe(false);
+    expect(opt.dataZoom).toHaveLength(1);
+    expect(opt.dataZoom[0]).toMatchObject({ type: "inside", start: 20, end: 80 });
+    expect(imageOption(base, { width: 800, height: 600, clean: false, source, zoom: null }).dataZoom).toHaveLength(2);
+    // Fonts scale with the size, and stay readable when small.
+    expect(fontScale(800, 600)).toBeGreaterThanOrEqual(0.9);
+    expect(fontScale(1600, 900)).toBeGreaterThan(fontScale(1200, 750));
+    expect(imageOption(base, { width: 1600, height: 900, clean: true, source, zoom: null }).title.textStyle.fontSize).toBeGreaterThan(opt.title.textStyle.fontSize);
+    // A long subtitle wraps at its separators rather than running off the edge.
+    const lines = wrapParts("$m · Base, Board · Aero Development Plan by Group · Pool: Airfield, Terminal Services", 40);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(l.length).toBeLessThanOrEqual(40);
+    // The chart on the page is untouched.
+    expect(base.toolbox).toBeDefined();
+    expect(base.dataZoom).toHaveLength(2);
   });
 });

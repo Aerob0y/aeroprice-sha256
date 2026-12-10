@@ -27,6 +27,7 @@ export function App() {
 
   const { model, status } = useMemo(() => toModelState(state), [state]);
   const yearEndMonth = Number(state.settings.yearEndMonth) || undefined;
+  const sourceNote = `aeroprice, ${state.name}, engine ${ENGINE_VERSION}`;
   const { result, busy } = useEngine(model);
 
   const apply = (e: Edit) => {
@@ -79,7 +80,7 @@ export function App() {
           const table = result?.results[node];
           if (!table) return <p className="hint">{result?.report.errors[node] ?? "No results for this yet."}</p>;
           const spec = specs[node] ?? defaultSpec(table, node, nodeTitle(node));
-          return <Explorer table={table} spec={spec} yearEndMonth={yearEndMonth} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
+          return <Explorer table={table} spec={spec} yearEndMonth={yearEndMonth} sourceNote={sourceNote} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
         })()}
         {tab === "charts" && (
           <div className="saved">
@@ -89,7 +90,7 @@ export function App() {
               return (
                 <section key={c.id} className="panel">
                   <div className="row"><span className="spacer" /><button className="link" onClick={() => apply({ kind: "removeChart", id: c.id })}>Remove</button></div>
-                  {table ? <Explorer table={table} spec={c} yearEndMonth={yearEndMonth} onChange={(s) => apply({ kind: "saveChart", chart: s })} /> : <p className="hint">The data for this chart is not available.</p>}
+                  {table ? <Explorer table={table} spec={c} yearEndMonth={yearEndMonth} sourceNote={sourceNote} onChange={(s) => apply({ kind: "saveChart", chart: s })} /> : <p className="hint">The data for this chart is not available.</p>}
                 </section>
               );
             })}
