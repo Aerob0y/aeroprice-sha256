@@ -10,7 +10,7 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
 import { cpiIndexNode } from "../src/calc/nodes/cpiIndex.js";
 import { opexShareNode } from "../src/calc/nodes/opexMeasures.js";
 import { textOn, withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
@@ -376,5 +376,46 @@ describe("allocation views", () => {
     const totals = data.categories.map((_, i) => sum(data.series.map((s) => s.values[i])).toNumber());
     expect([...totals].sort((a, b) => b - a)).toEqual(totals);
     expect(new Set(data.categories)).toEqual(new Set(["Airfield", "Commercial", "Corporate", "Floorplate", "Terminal Services"]));
+  });
+});
+
+describe("change from baseline", () => {
+  it("shows this version's sum less the baseline's by category, a category missing on one side counted as zero (covers GRA-CMP-001)", () => {
+    const traffic = result("input:traffic");
+    const pick = { version: "High pax", baseline: "Base" };
+    const data = aggregate(traffic, changeSpec(pick, "input:traffic", "Passengers", "Market")!);
+    expect(data.difference).toEqual({ version: "High pax", baseline: "Base" });
+    expect(data.versions).toBeNull();
+    expect(data.series.map((s) => s.name)).toEqual(["Domestic", "General aviation", "International"]);
+    const pax = (version: string, fy: string, market: string) => sum(traffic.rows.filter((r) => r.Version === version && r.FY === fy && r.Market === market).map((r) => String(r.Passengers)));
+    for (const fy of data.categories) {
+      expect(valueAt(data, "Domestic", fy)).toBe(pax("High pax", fy, "Domestic").minus(pax("Base", fy, "Domestic")).toString());
+      expect(valueAt(data, "International", fy)).toBe("0");
+      expect(valueAt(data, "General aviation", fy) ?? "0").toBe(pax("High pax", fy, "General aviation").minus(pax("Base", fy, "General aviation")).toString());
+    }
+    expect(data.series[0]!.values.some((v) => Number(v) > 0)).toBe(true);
+    // Reversed, the growth shows below zero; no baseline, no comparison.
+    const back = aggregate(traffic, changeSpec({ version: "Base", baseline: "High pax" }, "input:traffic", "Passengers", "Market")!);
+    expect(back.series[0]!.values.every((v, i) => new Decimal(v!).plus(data.series[0]!.values[i]!).isZero())).toBe(true);
+    expect(changeSpec({ version: "Base", baseline: null }, "input:traffic", "Passengers", "Market")).toBeNull();
+
+    // Missing on one side counts as zero; missing on both stays empty.
+    const t: Table = {
+      name: "t",
+      columns: [{ name: "Version", role: "dimension", type: "string" }, { name: "FY", role: "dimension", type: "string" }, { name: "Group", role: "dimension", type: "string" }, { name: "Amount", role: "fact", type: "decimal" }],
+      rows: [
+        { Version: "A", FY: "FY1", Group: "Old", Amount: "5" },
+        { Version: "A", FY: "FY2", Group: "New", Amount: "3" },
+        { Version: "B", FY: "FY1", Group: "Old", Amount: "7" },
+        { Version: "B", FY: "FY3", Group: "Old", Amount: "2" },
+      ],
+    };
+    const d = aggregate(t, { id: "c", title: "c", node: "t", measure: "Amount", x: "FY", series: "Group", filters: { Version: ["B", "A"] }, drill: null, type: "bar", compare: { baseline: "A", mode: "difference" } });
+    expect(d.categories).toEqual(["FY1", "FY2", "FY3"]);
+    expect(d.series).toEqual([
+      { name: "New", values: [null, "-3", null] },
+      { name: "Old", values: ["2", null, "2"] },
+    ]);
+    expect(() => aggregate(t, { id: "c", title: "c", node: "t", measure: "Amount", x: "FY", series: null, filters: { Version: ["A"] }, drill: null, type: "bar", compare: { baseline: "A", mode: "difference" } })).toThrow(/other than the baseline/);
   });
 });

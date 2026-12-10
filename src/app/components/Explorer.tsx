@@ -102,6 +102,15 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
             {dims.map((d) => <option key={d.name} value={`d:${d.name}`}>{d.name}</option>)}
           </select>
         </label>
+        {distinct(table, "Version").length > 1 && (
+          <label>
+            Show
+            <select value={spec.compare?.baseline ?? ""} onChange={(e) => set({ compare: e.target.value ? { baseline: e.target.value, mode: "difference" } : null })}>
+              <option value="">Levels</option>
+              {distinct(table, "Version").map((v) => <option key={v} value={v}>Change from {v}</option>)}
+            </select>
+          </label>
+        )}
         <label>
           Chart
           <select value={spec.type} onChange={(e) => set({ type: e.target.value as ChartSpec["type"] })}>
@@ -149,7 +158,7 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
           data={data}
           type={spec.type}
           title={spec.title}
-          unit={unit}
+          unit={data.difference ? [unit, `change: ${data.difference.version} less ${data.difference.baseline}`].filter(Boolean).join(" · ") : unit}
           onPick={
             spec.drill && drill && !drill.atBottom
               ? (name) => set({ drill: { ...spec.drill!, path: [...spec.drill!.path.slice(0, drill.levels!.indexOf(drill.seriesColumn!)), name] } })

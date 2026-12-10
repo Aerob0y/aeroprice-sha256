@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
-import { POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
+import { changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
 import { Chart, SERIES_COLOURS } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
@@ -724,6 +724,37 @@ function AllocationViews({ results, pick }: { results: Results; pick: VersionPic
   );
 }
 
+// ---------------------------------------------------------------- Change from baseline
+
+/** C08: traffic of the chosen version less the baseline, by year and market (or another split), negatives filled. */
+function TrafficChange({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results["input:traffic"];
+  const facts = table ? table.columns.filter((c) => c.role === "fact").map((c) => c.name) : [];
+  const splits = table ? table.columns.filter((c) => c.role === "dimension" && c.name !== "Version" && c.name !== "FY").map((c) => c.name) : [];
+  const [measure, setMeasure] = useState("Passengers");
+  const [split, setSplit] = useState("Market");
+  const m = facts.includes(measure) ? measure : (facts[0] ?? measure);
+  const by = splits.includes(split) ? split : "";
+  const spec = useMemo(() => changeSpec(pick, "input:traffic", m, by || null), [pick, m, by]);
+  const built = useBuilt(() => (table && spec ? aggregate(table, spec) : null), [table, spec]);
+  return (
+    <ViewCard
+      title={`Change in ${m.toLowerCase()} from baseline`}
+      controls={
+        <>
+          <Pick label="Measure" value={m} options={facts} onChange={setMeasure} />
+          <Pick label="Split by" value={by} options={splits} onChange={setSplit} none="Nothing (total)" />
+        </>
+      }
+      data={built.data}
+      error={built.error}
+      type="bar"
+      unit={pick.baseline ? `${unitOf(table, m) ?? m} · ${pick.version} less ${pick.baseline} · below zero: lower than the baseline` : undefined}
+      note={pick.baseline ? "Any chart on a results tab can show this too: Show > Change from <version>." : "Choose a baseline at the top to see the change from it."}
+    />
+  );
+}
+
 // ---------------------------------------------------------------- The tab
 
 export function ViewsTab({ results }: { results: Results }) {
@@ -748,6 +779,8 @@ export function ViewsTab({ results }: { results: Results }) {
       <h2>Prices</h2>
       <PricePath results={results} pick={pick} />
       <AveragePrice results={results} pick={pick} />
+      <h2>Volumes</h2>
+      <TrafficChange results={results} pick={pick} />
       <h2>Required revenue</h2>
       <RequiredRevenue results={results} pick={pick} />
       <h2>Opex</h2>

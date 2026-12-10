@@ -6,6 +6,7 @@
 import Decimal from "decimal.js";
 import type { ChartData, ChartSpec } from "../contracts/chart.js";
 import type { Table } from "../contracts/table.js";
+import { compareSpecs, difference } from "./compare.js";
 
 export const BLANK = "(blank)";
 
@@ -54,6 +55,11 @@ export const VERSION = "Version";
  * neither x nor the series column is the version, every series is split by version.
  */
 export function aggregate(table: Table, spec: ChartSpec): ChartData {
+  // Change from baseline (C08): this version less the baseline, by category.
+  if (spec.compare) {
+    const c = compareSpecs(table, spec);
+    return difference(aggregate(table, c.own), aggregate(table, c.base), c, naturalSort);
+  }
   const measure = table.columns.find((c) => c.name === spec.measure);
   if (!measure || measure.role !== "fact") throw new Error(`Chart "${spec.title}": "${spec.measure}" is not a fact column`);
   const { seriesColumn, drillFilters, levels } = drillState(table, spec);

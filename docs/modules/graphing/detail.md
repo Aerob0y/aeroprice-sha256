@@ -108,3 +108,23 @@ How they are built:
 - **How much each pool carries** sums `allocated:opex` Amount and `allocated:asset_roll` Closing by Pool for the
   chosen year: the same as the unallocated sums by pool, as allocation passes every amount on. Horizontal side-by-side
   bars, pools sorted by opex plus asset value.
+
+### Change from baseline (C08; #47)
+
+- Built as the catalogue suggests: a `ChartSpec` option, `compare: { baseline, mode: "difference" }` (optional, so
+  saved charts without it load unchanged). `aggregate` hands a spec with `compare` to `src/graphing/compare.ts`, which
+  sums this version and the baseline separately with the same filters and drill, then subtracts with exact decimals.
+  The difference of two chart sums is a display transform (like a filter or the index view of C25), so it stays in
+  graphing; it is not a model value.
+- "This version" is the first value of the chart's Version filter that is not the baseline, or Base when the chart
+  has no Version filter. A chart split by Version, a table without a Version column, or a Version filter holding only
+  the baseline gives a clear error instead of a chart.
+- A value missing on one side counts as zero (a market only in one version shows its whole value); a cell missing on
+  both sides stays empty, so a year neither version has is a gap, not a zero.
+- In the explorer (every results tab and saved charts), "Show" offers Levels or "Change from <version>"; the subtitle
+  says "change: <version> less <baseline>". The Key charts tab has a "Change from baseline" view on traffic (measure
+  and split pickers, Market by default) that uses the version and baseline pickers at the top. Side-by-side bars draw
+  negatives with the series' own fill and the category axis sits on zero; the bar style itself is left to the
+  house-rules lane.
+- The calc-side comparison of prices and the revenue requirement between two versions (#15) is a separate
+  calculation node on PR 60; it is not on this branch, so this option is built only from the chart's own sums.

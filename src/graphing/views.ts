@@ -343,3 +343,14 @@ export function poolCarriesData(opex: Table | undefined, assets: Table | undefin
   const categories = pools.sort((a, b) => total(b).comparedTo(total(a)) || naturalSort(a, b));
   return { categories, series: parts.map((p) => ({ name: p.name, values: categories.map((c) => at(p.data, c)) })), seriesColumn: null, versions: null };
 }
+
+// ---------------------------------------------------------------- Change from baseline (C08)
+
+/**
+ * C08: traffic (or any table with FY and Version) as the chosen version less the baseline, by FY and the split
+ * column, through the ChartSpec `compare` option (GRA-CMP-001). Null when no baseline is chosen.
+ */
+export function changeSpec(pick: VersionPick, node: string, measure: string, series: string | null): ChartSpec | null {
+  if (!pick.baseline || pick.baseline === pick.version) return null;
+  return spec({ title: "Change from baseline", node, measure, x: "FY", series, type: "bar", filters: { Version: [pick.version] }, compare: { baseline: pick.baseline, mode: "difference" } });
+}

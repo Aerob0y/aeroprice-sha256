@@ -20,6 +20,11 @@ export const ChartSpec = z.object({
   /** Drill-down: a hierarchy name and the members chosen so far, top first. Overrides `series`. */
   drill: z.object({ hierarchy: z.string(), path: z.array(z.string()) }).nullable().default(null),
   type: z.enum(["bar", "stacked", "line", "area"]).default("stacked"),
+  /**
+   * Show a comparison instead of the levels (C08). "difference": this version's sums less the baseline's, by category;
+   * this version is the first value of the Version filter that is not the baseline (Base when there is no filter).
+   */
+  compare: z.object({ baseline: z.string().min(1), mode: z.enum(["difference"]) }).nullable().optional(),
 });
 export type ChartSpec = z.infer<typeof ChartSpec>;
 
@@ -38,4 +43,6 @@ export interface ChartData {
   seriesColumn: string | null;
   /** When several versions are shown: every version shown (natural order) and the chosen one, drawn solid. */
   versions?: { list: string[]; primary: string } | null;
+  /** Set when the values are a difference (ChartSpec `compare`): this version less the baseline. */
+  difference?: { version: string; baseline: string };
 }
