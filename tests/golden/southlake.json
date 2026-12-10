@@ -18,7 +18,8 @@
     "allocated:opex": "869c0b8f897a523ea5404d0c86503d7b4c9449f26b9bfa601e9279c6a1e550b1",
     "allocated:other_revenue": "ec6fb1eb7eac036121bd97c166dc96020d8e90f4b36a604546940a593a03ade9",
     "building_blocks": "12ed5eeb67bc85d7eaced6fb3a946de380147e0eeb16c96de2662647d3b0345b",
-    "prices": "ad3dce863fd711252457b72f1af1bf21d9bbe5d555cdf79d10f7f08b1bd1aff5"
+    "prices": "ad3dce863fd711252457b72f1af1bf21d9bbe5d555cdf79d10f7f08b1bd1aff5",
+    "published_charges": "2c60f20febb5f6b205d7f6a0b154539fca4d9974368b63dec22b61784f523a52"
   },
   "sample": {
     "version": "Base",

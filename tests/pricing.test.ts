@@ -8,6 +8,7 @@ import { BUILDING_BLOCKS, buildingBlocksNode } from "../src/calc/nodes/buildingB
 import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { periodClock, periodsNode } from "../src/calc/nodes/periods.js";
 import { chargeShares, chargeTilt, PRICES, pricesNode } from "../src/calc/nodes/prices.js";
+import { PUBLISHED_CHARGES } from "../src/calc/nodes/publishedCharges.js";
 import { parameterLookup } from "../src/calc/parameters.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
@@ -455,6 +456,81 @@ describe("building blocks and prices on Southlake", () => {
     expect(tp.Volume).toBe("0");
     expect(tp.Revenue).toBe("0");
   });
+
+  /** Southlake with domestic passengers on one weighted unit: a jet passenger counts 1.5 turboprop passengers, both recovering Domestic Jet. */
+  const weighted = (jet = "1.5", tp = "1", more: Record<string, string> = {}) => {
+    const s = structuredClone(state);
+    const rows = s.datasets.charges!.rows;
+    Object.assign(rows.find((r) => r.Charge === "Domestic jet passenger")!, { Weight: jet }, more);
+    Object.assign(rows.find((r) => r.Charge === "Domestic turboprop passenger")!, { Weight: tp, Recovers: "Domestic Jet" });
+    const e = new Engine(modelNodes(s.datasets));
+    return { e, report: e.run(s) };
+  };
+
+  it("prices weighted charges on one price per weighted unit, keeping the price ratio exactly the weight and recovering the PV requirement (covers CALC-PRC-010)", () => {
+    const { e, report: r } = weighted();
+    expect(r.errors).toEqual({});
+    const rows = e.result(PRICES).rows;
+    const bb = new Map(e.result(BUILDING_BLOCKS).rows.map((x) => [`${String(x.Version)}|${String(x.FY)}|${String(x["End point"])}`, d(x["Revenue requirement"])]));
+    for (const version of ["Base", "High pax", "Tilt -2%"]) {
+      const jet = rows.filter((x) => x.Version === version && x.Charge === "Domestic jet passenger");
+      const tp = rows.filter((x) => x.Version === version && x.Charge === "Domestic turboprop passenger");
+      expect(jet.length).toBe(5);
+      jet.forEach((j, i) => expect(d(j.Price).equals(d(tp[i]!.Price).times("1.5")), `${version} ${String(j.FY)}`).toBe(true));
+      // The group recovers the PV of Domestic Jet's requirement; members' requirement rows add up to it.
+      const pv = (col: string) => [...jet, ...tp].reduce((s, x) => s.plus(d(x[col]).times(d(x["Discount factor"]))), new Decimal(0));
+      const pvReq = jet.reduce((s, x) => s.plus(bb.get(`${version}|${String(x.FY)}|Domestic Jet`)!.times(d(x["Discount factor"]))), new Decimal(0));
+      expect(pv("Revenue").minus(pvReq).abs().lt("1e-20"), version).toBe(true);
+      expect(pv("Revenue requirement").minus(pvReq).abs().lt("1e-20"), version).toBe(true);
+    }
+    // In FY2031 turboprops carry no passengers but still keep the ratio.
+    expect(rows.find((x) => x.Version === "Base" && x.FY === "FY2031" && x.Charge === "Domestic turboprop passenger")!.Volume).toBe("0");
+    // A weight of 1 on both gives one common price; bad weights, mixed shares and different terms are errors.
+    const same = weighted("1", "1").e.result(PRICES).rows.filter((x) => x.Version === "Base" && x.FY === "FY2029" && String(x.Charge).startsWith("Domestic"));
+    expect(same[0]!.Price).toBe(same[1]!.Price);
+    expect(String(weighted("-2").report.errors[PRICES])).toMatch(/"Domestic jet passenger" Weight must be a number above 0/);
+    expect(String(weighted("1.5", "1", { Share: "1" }).report.errors[PRICES])).toMatch(/need a Share on every one or on none/);
+    expect(String(weighted("1.5", "1", { "First charge year": "FY2029" }).report.errors[PRICES])).toMatch(/need the same Basis, Periods, First charge year/);
+  });
+
+  it("leaves an end point that no charge recovers unpriced: in the building blocks, absent from prices and published charges (covers CALC-PRC-011)", () => {
+    const ends = new Set(engine.result(BUILDING_BLOCKS).rows.map((r) => r["End point"]));
+    expect(ends.has("Commercial")).toBe(true);
+    expect(engine.result(PRICES).rows.some((r) => r.Recovers === "Commercial")).toBe(false);
+    // Recovering Domestic Turboprop from the weighted jet group leaves it a sink too, without error.
+    const { e, report: r } = weighted();
+    expect(r.errors).toEqual({});
+    expect(e.result(PRICES).rows.some((x) => x.Recovers === "Domestic Turboprop" || x.Recovers === "Commercial")).toBe(false);
+    expect(e.result(PUBLISHED_CHARGES).rows.length).toBe(engine.result(PUBLISHED_CHARGES).rows.length);
+  });
+
+  it("assembles each published charge as the sum of its component prices, per version and year (covers CALC-PUB-001)", () => {
+    const pub = engine.result(PUBLISHED_CHARGES).rows;
+    const price = new Map(engine.result(PRICES).rows.map((r) => [`${String(r.Version)}|${String(r.FY)}|${String(r.Charge)}`, d(r.Price)]));
+    expect(new Set(pub.map((r) => r["Published charge"]))).toEqual(new Set(["Domestic jet passenger charge", "Domestic turboprop passenger charge", "International passenger charge"]));
+    for (const r of pub) {
+      const parts = String(r.Components).split(" + ");
+      const sum = parts.reduce((s, c) => s.plus(price.get(`${String(r.Version)}|${String(r.FY)}|${c}`) ?? 0), new Decimal(0));
+      expect(d(r.Price).equals(sum), `${String(r["Published charge"])} ${String(r.FY)}`).toBe(true);
+    }
+    const jet = pub.find((r) => r.Version === "Base" && r.FY === "FY2030" && r["Published charge"] === "Domestic jet passenger charge")!;
+    expect(jet.Components).toBe("Baggage development levy + Domestic jet passenger");
+    expect(d(jet.Price).gt(price.get("Base|FY2030|Domestic jet passenger")!)).toBe(true);
+    // FY2027 is in the levy's period only: the levy (0 before its first charge year) alone.
+    expect(pub.find((r) => r.Version === "Base" && r.FY === "FY2027" && r["Published charge"] === "International passenger charge")!.Price).toBe("0");
+  });
+
+  it("rejects a published charge built from an unknown charge, a charge listed twice, or charges on different bases (covers CALC-PUB-002)", () => {
+    const run = (rows: Record<string, string>[]) => {
+      const s = structuredClone(state);
+      s.datasets.published_charges = { ...s.datasets.published_charges!, rows };
+      const e = new Engine(modelNodes(s.datasets));
+      return String(e.run(s).errors[PUBLISHED_CHARGES] ?? "");
+    };
+    expect(run([{ "Published charge": "P", Charge: "Nope" }])).toMatch(/"P" includes "Nope", which is not a priced charge/);
+    expect(run([{ "Published charge": "P", Charge: "International passenger" }, { "Published charge": "P", Charge: "International passenger" }])).toMatch(/lists "International passenger" twice/);
+    expect(run([{ "Published charge": "P", Charge: "International passenger" }, { "Published charge": "P", Charge: "Landing under 30t" }])).toMatch(/different bases \(MCTOW, Passengers\)/);
+  });
 });
 
 describe("charge shares", () => {
@@ -463,6 +539,9 @@ describe("charge shares", () => {
     expect(chargeShares(charges([{ Charge: "A", Recovers: "X", Share: null }])).get("A")!.toString()).toBe("1");
     expect(() => chargeShares(charges([{ Charge: "A", Recovers: "X", Share: null }, { Charge: "B", Recovers: "X", Share: null }]))).toThrow(/each needs a Share/);
     expect(() => chargeShares(charges([{ Charge: "A", Recovers: "X", Share: "0.5" }, { Charge: "B", Recovers: "X", Share: "0.4" }]))).toThrow(/add to 0.9, not 1/);
+    // One weighted group alone may leave its shares blank (covers CALC-PRC-010).
+    const g = chargeShares(charges([{ Charge: "A", Recovers: "X", Share: null, Weight: "2" }, { Charge: "B", Recovers: "X", Share: null, Weight: "1" }]));
+    expect([g.get("A")!.toString(), g.get("B")!.toString()]).toEqual(["1", "1"]);
   });
 
   it("takes a charge's own tilt, then the all-charge tilt, then 0, dated before undated (covers CALC-PRC-005)", () => {

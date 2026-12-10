@@ -8,6 +8,7 @@ import { chargeVolumesNode } from "./nodes/chargeVolumes.js";
 import { inputNodes } from "./nodes/inputs.js";
 import { periodsNode } from "./nodes/periods.js";
 import { pricesNode } from "./nodes/prices.js";
+import { publishedChargesNode } from "./nodes/publishedCharges.js";
 import { timegrid } from "./nodes/timegrid.js";
 import { volumes } from "./nodes/volumes.js";
 
@@ -39,7 +40,10 @@ export function modelNodes(datasets: Readonly<Record<string, Table>>): CalcNode[
   if (pricing) {
     const otherRevenue = nodes.some((n) => n.id === allocatedId("other_revenue"));
     nodes.push(assetRollNode, allocatedNode(ASSET_ROLL, ASSET_ROLL), buildingBlocks(otherRevenue));
-    if (charges) nodes.push(periodsNode, pricesNode);
+    if (charges) {
+      nodes.push(periodsNode, pricesNode);
+      if (has(datasets.published_charges, "Published charge", "Charge")) nodes.push(publishedChargesNode);
+    }
   }
   return nodes;
 }

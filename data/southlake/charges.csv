@@ -1,10 +1,10 @@
-Charge,Recovers,Basis,Market,Aircraft,Weight band,Time band,Share,Periods,First charge year,Profile,Hold on zero
-International passenger,International,Passengers,International,,,,,,,,
-Domestic jet passenger,Domestic Jet,Passengers,Domestic,Jet,,,,,,,
-Domestic turboprop passenger,Domestic Turboprop,Passengers,Domestic,Turboprop,,,,,,,
-Landing under 30t,Scheduled airfield,MCTOW,,,Under 30t,,0.30,,,,
-Landing 30t and over,Scheduled airfield,MCTOW,,,30t and over,,0.60,,,,
-Peak movement surcharge,Scheduled airfield,Movements,,,,Peak,0.10,,,,
-GA fixed wing landing,Fixed wing,Movements,General aviation,Fixed wing,,,,,,,
-Helicopter landing,Helicopters,Movements,General aviation,Helicopter,,,,,,,
-Baggage development levy,Baggage levy,Passengers,,,,,,BDL1: FY2027-FY2032,FY2029,Asset growth,Y
+Charge,Recovers,Basis,Market,Aircraft,Weight band,Time band,Share,Periods,First charge year,Profile,Hold on zero,Weight
+International passenger,International,Passengers,International,,,,,,,,,
+Domestic jet passenger,Domestic Jet,Passengers,Domestic,Jet,,,,,,,,
+Domestic turboprop passenger,Domestic Turboprop,Passengers,Domestic,Turboprop,,,,,,,,
+Landing under 30t,Scheduled airfield,MCTOW,,,Under 30t,,0.30,,,,,
+Landing 30t and over,Scheduled airfield,MCTOW,,,30t and over,,0.60,,,,,
+Peak movement surcharge,Scheduled airfield,Movements,,,,Peak,0.10,,,,,
+GA fixed wing landing,Fixed wing,Movements,General aviation,Fixed wing,,,,,,,,
+Helicopter landing,Helicopters,Movements,General aviation,Helicopter,,,,,,,,
+Baggage development levy,Baggage levy,Passengers,,,,,,BDL1: FY2027-FY2032,FY2029,Asset growth,Y,

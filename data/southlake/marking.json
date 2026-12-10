@@ -502,6 +502,27 @@
         "name": "Hold on zero",
         "role": "attribute",
         "type": "string"
+      },
+      {
+        "name": "Weight",
+        "role": "attribute",
+        "type": "decimal"
+      }
+    ]
+  },
+  "published_charges": {
+    "dataset": "published_charges",
+    "file": "published_charges.csv",
+    "columns": [
+      {
+        "name": "Published charge",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Charge",
+        "role": "dimension",
+        "type": "string"
       }
     ]
   }

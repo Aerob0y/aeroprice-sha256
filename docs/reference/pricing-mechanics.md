@@ -491,7 +491,9 @@ per-passenger charge from several till prices.
 - The two-stage model labelled one unit "MCTOW × landings" but actually used movements. Label units by what is used.
 
 **aeroprice today.** Charges by Basis with filters (CALC-CHG-001), each recovering a Share of an end point. Fixed
-weights and assembled published charges are not built.
+weights: charges with a `Weight` on one end point share one weighted-unit price (CALC-PRC-010). Assembled charges:
+the `published_charges` dataset and result (CALC-PUB-001). An end point no charge recovers stays unpriced and out of
+prices (CALC-PRC-011). Allocation-driven relativity needs no extra feature: allocate to category end points.
 
 ---
 

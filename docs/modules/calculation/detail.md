@@ -115,6 +115,37 @@ Choices made (for Michael to confirm):
   have no data. Locking past years at their charged price (the implicit wash-up) is a separate issue; here past years
   in the period are priced like any other.
 
+## Weighted charges, published charges and the unpriced sink
+
+**Fixed weights.** Give charges that recover the same end point a `Weight` in `charges.csv` and they are priced
+together on one weighted unit: weighted volume = sum of volume x weight over the group, one price per weighted unit
+is solved so that PV revenue = PV of the end point's requirement (times the group's share), and each charge's price
+is that unit price x its weight. So with a jet passenger weighted 1.5 and a turboprop passenger 1, the jet price is
+exactly 1.5 times the turboprop price in every year. Charges without a Weight are priced on their own as before.
+
+**Published charges.** The optional `published_charges` dataset (`Published charge`, `Charge`: one row per
+component) builds the charge an airline sees from priced charges of the same basis, e.g. a domestic jet passenger
+pays the domestic jet passenger charge plus the baggage development levy. The `published_charges` result sums the
+component prices by version and year. Southlake publishes three passenger charges, each with the baggage levy.
+
+**Unpriced sink.** An end point that no charge recovers, such as Southlake's `Commercial` (the non-aeronautical
+till), stays in the building blocks so every dollar lands somewhere and totals reconcile, but it is never priced on
+dummy units and never appears in prices or published charges.
+
+Choices made (for Michael to confirm):
+
+- All weighted charges recovering one end point form one group; there is no separate group name. Their shares add
+  up to the group's share (blank on all of them means 1 when the group alone recovers the end point).
+- Members must share Basis, Periods, First charge year, Profile, Hold on zero and tilt (otherwise the ratio would
+  drift), and this is checked rather than assumed.
+- Each member's `Revenue requirement` row is its part of the group's requirement by weighted volume that year (split
+  evenly in a year with no volume), so a member's PV revenue need not equal its own requirement row; the group's does.
+- A published charge is shown for every year any component is priced; a component outside its own periods adds 0
+  (Southlake FY2027 shows the levy alone, at 0). Components must share a basis: per-passenger and per-tonne prices
+  are not added.
+- `prices` keeps its columns (no Weight column), so Southlake results and hashes do not move; Southlake's charges keep
+  a blank Weight.
+
 ## Other revenue
 
 Some regulated revenue is not from a priced charge: airline leases and agency rental in the terminal, GA parking and

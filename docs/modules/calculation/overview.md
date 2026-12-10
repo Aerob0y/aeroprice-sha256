@@ -15,6 +15,7 @@ flowchart LR
   periods[Pricing periods] --> prices[Prices and revenue]
   bb --> prices
   cv --> prices
+  prices --> pub[Published charges]
 ```
 
 | Node | Reads | Gives out | Built |
@@ -30,6 +31,7 @@ flowchart LR
 | `allocated:asset_roll` | `asset_roll`, `allocation` | Asset values spread to end points | Step 5 |
 | `building_blocks` | `allocated:opex`, `allocated:asset_roll`, `input:parameters`, and `allocated:other_revenue` when loaded | Revenue requirement (net of other revenue) and its parts per end point | Step 5 |
 | `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); settings `priceEscalation`, `firstFY`, `lastFY` and the timing settings (for charges with their own periods) | Price path, revenue and requirement per charge, its period and year | Step 5 |
+| `published_charges` | dataset `published_charges`, node `prices` | Each published charge (e.g. passenger charge + levy) as the sum of its component prices, per version and year | Step 5 |
 
 Money is in $000 throughout; prices are in dollars per unit of the charge's basis (passenger, tonne MCTOW, movement).
 The pricing chain runs for each version that has a WACC (Actuals has none, so it is not priced).
