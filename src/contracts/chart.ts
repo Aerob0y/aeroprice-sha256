@@ -26,7 +26,16 @@ export type ChartSpec = z.infer<typeof ChartSpec>;
 /** What a chart draws: categories along x, and one list of values per series. Values are exact decimal text. */
 export interface ChartData {
   categories: string[];
-  series: { name: string; values: (string | null)[] }[];
+  series: {
+    name: string;
+    values: (string | null)[];
+    /** The series column's value (e.g. "Terminal") when the name also carries a version; same colour across versions. */
+    group?: string;
+    /** The version this series belongs to, when several versions are shown. */
+    version?: string;
+  }[];
   /** The column used for series, after drill-down; null for a single total. */
   seriesColumn: string | null;
+  /** When several versions are shown: every version shown (natural order) and the chosen one, drawn solid. */
+  versions?: { list: string[]; primary: string } | null;
 }

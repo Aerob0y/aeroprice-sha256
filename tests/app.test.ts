@@ -11,7 +11,8 @@ import { PRICES } from "../src/calc/nodes/prices.js";
 import { parseCsv } from "../src/inputs/csv.js";
 import { DatasetMarking } from "../src/contracts/marking.js";
 import { southlakeMarking } from "./southlake.js";
-import type { ChartSpec } from "../src/contracts/chart.js";
+import type { ChartData, ChartSpec } from "../src/contracts/chart.js";
+import { foldOther, seriesStyles } from "../src/app/components/Chart.js";
 import { southlakeState } from "./southlake.js";
 
 const T = "2026-12-10T00:00:00Z";
@@ -82,6 +83,75 @@ describe("chart data", () => {
   it("exports chart data as CSV (covers GRA-003)", () => {
     const csv = toCsv({ categories: ["FY1", "FY2"], series: [{ name: "A, B", values: ["1", null] }], seriesColumn: "x" }, "FY");
     expect(csv).toBe('FY,"A, B"\nFY1,1\nFY2,\n');
+  });
+});
+
+describe("chart data across versions", () => {
+  const capex = (filters: ChartSpec["filters"]): ChartSpec => ({
+    id: "c", title: "Capex", node: inputNodeId("capex"), measure: "Amount", x: "FY", series: null,
+    filters, drill: { hierarchy: "Capital plan", path: ["Aero Development Plan"] }, type: "stacked",
+  });
+
+  it("gives one series per version and never adds versions together (covers GRA-004)", () => {
+    const { engine } = run();
+    const t = engine.result(inputNodeId("capex"));
+    const versions = [...new Set(t.rows.map((r) => String(r.Version)))];
+    const all = aggregate(t, capex({}));
+    expect(all.versions?.list).toEqual(versions.sort(naturalSort));
+    expect(all.versions?.primary).toBe("Base");
+    for (const v of versions) {
+      const one = aggregate(t, capex({ Version: [v] }));
+      expect(one.versions).toBeNull();
+      for (const s of one.series) {
+        const both = all.series.find((x) => x.group === s.name && x.version === v)!;
+        expect(both.name).toBe(`${s.name} (${v})`);
+        one.categories.forEach((c, i) => expect(both.values[all.categories.indexOf(c)]).toBe(s.values[i]));
+      }
+    }
+    // FY2028 Terminal: one value per version, none of them the sum across versions.
+    const fy = all.categories.indexOf("FY2028");
+    const terminal = all.series.filter((s) => s.group === "Terminal");
+    expect(terminal.map((s) => s.version)).toEqual(versions);
+    const base = aggregate(t, capex({ Version: ["Base"] })).series.find((s) => s.name === "Terminal")!.values[fy]!;
+    expect(terminal.find((s) => s.version === "Base")!.values[fy]).toBe(base);
+    const sum = terminal.reduce((n, s) => n + Number(s.values[fy] ?? 0), 0);
+    expect(terminal.every((s) => Number(s.values[fy] ?? 0) < sum)).toBe(true);
+    // The chosen version is the first one selected; the CSV keeps every version in its own column.
+    expect(aggregate(t, capex({ Version: ["Board", "Base"] })).versions?.primary).toBe("Board");
+    const csv = toCsv(aggregate(t, capex({ Version: ["Base", "Board"] })), "FY");
+    expect(csv.split("\n")[0]).toContain("Terminal (Base),Terminal (Board)");
+    // A total with no split names each series by its version.
+    expect(aggregate(t, { ...capex({}), drill: null }).series.map((s) => s.name)).toEqual(versions);
+  });
+
+  it("draws versions in their series' colour, the chosen one solid, each in its own stack (covers GRA-005)", () => {
+    const data: ChartData = {
+      categories: ["FY1"],
+      seriesColumn: "Group",
+      versions: { list: ["Base", "Board"], primary: "Board" },
+      series: [
+        { name: "A (Base)", group: "A", version: "Base", values: ["1"] },
+        { name: "A (Board)", group: "A", version: "Board", values: ["2"] },
+        { name: "B (Base)", group: "B", version: "Base", values: ["3"] },
+      ],
+    };
+    const [aBase, aBoard, bBase] = seriesStyles(data, "line");
+    expect(aBase!.colour).toBe(aBoard!.colour);
+    expect(bBase!.colour).not.toBe(aBase!.colour);
+    expect(aBoard!.dash).toBe("solid");
+    expect(aBase!.dash).not.toBe("solid");
+    expect(aBase!.secondary).toBe(true);
+    expect(aBase!.stack).not.toBe(aBoard!.stack);
+    // Ten groups in two versions: seven kept, the rest folded into "Other" once per version.
+    const many: ChartData = {
+      categories: ["FY1"],
+      seriesColumn: "Group",
+      versions: { list: ["Base", "Board"], primary: "Base" },
+      series: Array.from({ length: 10 }, (_, g) => ["Base", "Board"].map((v) => ({ name: `G${g} (${v})`, group: `G${g}`, version: v, values: [v === "Base" ? "1" : "10"] }))).flat(),
+    };
+    const folded = foldOther(many);
+    const other = folded.series.filter((s) => s.group === "Other (3)");
+    expect(other.map((s) => [s.version, s.values[0]])).toEqual([["Base", "3"], ["Board", "30"]]);
   });
 });
 

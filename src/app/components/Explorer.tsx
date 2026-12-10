@@ -170,13 +170,16 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
             <thead>
               <tr>
                 <th>{data.seriesColumn ?? ""}</th>
+                {data.versions && <th>Version</th>}
                 {data.categories.map((c) => <th key={c}>{c}</th>)}
               </tr>
             </thead>
             <tbody>
+              {/* Several versions: one row per series and version, never added together. */}
               {data.series.map((s) => (
                 <tr key={s.name}>
-                  <td>{s.name}</td>
+                  <td>{s.group ?? s.name}</td>
+                  {data.versions && <td>{s.version}</td>}
                   {s.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
                 </tr>
               ))}
