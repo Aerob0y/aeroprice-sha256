@@ -3,7 +3,6 @@
  * background, and shows one tab per part of the model.
  */
 import { useMemo, useState } from "react";
-import { inputNodeId } from "../calc/nodes/inputs.js";
 import type { ChartSpec } from "../contracts/chart.js";
 import { AppState, applyEdit, emptyState, toModelState, type Edit } from "../state/app.js";
 import { openAero, saveAero } from "../storage/aero.js";
@@ -42,9 +41,10 @@ export function App() {
     setSelected(null);
   };
 
-  const inputTabs = Object.keys(model.datasets)
-    .sort()
-    .filter((d) => result?.results[inputNodeId(d)]);
+  // One tab per result: inputs first, then allocation and charges.
+  const resultTabs = Object.keys(result?.results ?? {})
+    .filter((n) => n !== "timegrid")
+    .sort((a, b) => Number(!a.startsWith("input:")) - Number(!b.startsWith("input:")) || (a < b ? -1 : 1));
 
   return (
     <div className="app">
@@ -59,22 +59,22 @@ export function App() {
       <nav className="tabs">
         <TabButton tab="start" cur={tab} set={setTab}>Start</TabButton>
         <TabButton tab="data" cur={tab} set={setTab}>Data</TabButton>
-        {inputTabs.map((d) => <TabButton key={d} tab={`ds:${d}`} cur={tab} set={setTab}>{title(d)}</TabButton>)}
+        {resultTabs.map((n) => <TabButton key={n} tab={`ds:${n}`} cur={tab} set={setTab}>{nodeTitle(n)}</TabButton>)}
         <TabButton tab="charts" cur={tab} set={setTab}>Saved charts ({state.charts.length})</TabButton>
         <TabButton tab="settings" cur={tab} set={setTab}>Settings</TabButton>
         <TabButton tab="audit" cur={tab} set={setTab}>Audit</TabButton>
       </nav>
       {error && <div className="issue error banner" onClick={() => setError(null)}>{error}</div>}
       {result?.error && <div className="issue error banner">Engine: {result.error}</div>}
+      {result && Object.entries(result.report.errors).map(([n, m]) => <div key={n} className="issue error banner">{nodeTitle(n)}: {m}</div>)}
       <main>
         {tab === "start" && <StartTab onLoad={(s) => { replace(s); setTab("data"); }} setError={setError} />}
         {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
         {tab.startsWith("ds:") && (() => {
-          const d = tab.slice(3);
-          const node = inputNodeId(d);
+          const node = tab.slice(3);
           const table = result?.results[node];
-          if (!table) return <p className="hint">{result?.report.errors[node] ?? "No results for this dataset yet."}</p>;
-          const spec = specs[node] ?? defaultSpec(table, node, title(d));
+          if (!table) return <p className="hint">{result?.report.errors[node] ?? "No results for this yet."}</p>;
+          const spec = specs[node] ?? defaultSpec(table, node, nodeTitle(node));
           return <Explorer table={table} spec={spec} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
         })()}
         {tab === "charts" && (
@@ -100,6 +100,11 @@ export function App() {
 }
 
 const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+function nodeTitle(node: string): string {
+  if (node.startsWith("input:")) return title(node.slice(6));
+  if (node.startsWith("allocated:")) return `${title(node.slice(10))} allocated`;
+  return title(node);
+}
 
 function TabButton(props: { tab: Tab; cur: Tab; set: (t: Tab) => void; children: React.ReactNode }) {
   return <button className={props.tab === props.cur ? "tab active" : "tab"} onClick={() => props.set(props.tab)}>{props.children}</button>;

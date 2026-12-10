@@ -5,6 +5,7 @@
 | 1 | Skeleton: contracts, engine core, two starter nodes, golden tests, docs and protocols | Done (main) |
 | 2 | Southlake Regional dummy data with hierarchies and versions; CSV reader, column marking; xlsx templates | Done |
 | 3 | Working app for inputs: upload CSV/xlsx, marking, hierarchies, cell edits, input charts with drill-down, encrypted save/open, engine in a worker | In review |
+| 3b | ZQN-style asset classes with a group layer; capex Plan > Group > Stream > Project; allocation tree of any depth; charge volumes (passenger, MCTOW landing by weight band, peak, GA, helicopter) | In review |
 | 4 | Calculation nodes: time grid to building blocks | |
 | 5 | Price path, tilt switches, confirmation, scenario comparison | |
 | 6 | ComCom view and IRR proof | |

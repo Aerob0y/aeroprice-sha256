@@ -3,7 +3,7 @@
  * while the model recalculates. It keeps one Engine between runs so unchanged
  * nodes are reused, and rebuilds it only when the set of nodes changes.
  */
-import { inputNodes } from "../calc/nodes/inputs.js";
+import { modelNodes } from "../calc/registry.js";
 import type { ModelState } from "../contracts/state.js";
 import type { Table } from "../contracts/table.js";
 import { Engine, type RunReport } from "../engine/engine.js";
@@ -27,7 +27,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   const { id, model } = ev.data;
   const t0 = performance.now();
   try {
-    const nodes = inputNodes(model.datasets);
+    const nodes = modelNodes(model.datasets);
     const nextShape = JSON.stringify(nodes.map((n) => [n.id, n.version, n.reads]));
     if (!engine || nextShape !== shape) {
       engine = new Engine(nodes);

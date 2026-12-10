@@ -1,7 +1,17 @@
-Asset class,Class group,Life years,Method
-Land,Land,,None
-Pavement,Infrastructure,40,Straight line
-Lighting,Infrastructure,20,Straight line
-Buildings,Buildings,50,Straight line
-Fitout,Buildings,15,Straight line
-Plant,Plant,10,Straight line
+Class group,Asset class,Life years,Method,Revalued
+Land,Land,,None,Y
+Land,Land Improvements,80,Straight line,N
+Airfield,Runway,30,Straight line,N
+Airfield,Overlay,15,Straight line,N
+Airfield,Reseals,12,Straight line,N
+Airfield,Lighting,20,Straight line,N
+Buildings,Buildings,50,Straight line,N
+Buildings,Furniture & Fittings,10,Straight line,N
+Buildings,Office Equipment,5,Straight line,N
+Landside,Car Parking & Roading,25,Straight line,N
+Landside,Utilities,40,Straight line,N
+Vehicles & Plant,Plant & Equipment,10,Straight line,N
+Vehicles & Plant,Motor Vehicles,8,Straight line,N
+Vehicles & Plant,Crash Fire Services,12,Straight line,N
+Other,Noise Mitigation,15,Straight line,N
+Other,Intangible,5,Straight line,N

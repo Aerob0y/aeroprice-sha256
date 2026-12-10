@@ -50,6 +50,16 @@
         "type": "string"
       },
       {
+        "name": "Weight band",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Time band",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
         "name": "Passengers",
         "role": "fact",
         "type": "integer",
@@ -145,7 +155,17 @@
         "type": "date"
       },
       {
-        "name": "Programme",
+        "name": "Plan",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Group",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Stream",
         "role": "dimension",
         "type": "string"
       },
@@ -155,13 +175,13 @@
         "type": "string"
       },
       {
-        "name": "Component",
+        "name": "Class group",
         "role": "dimension",
         "type": "string"
       },
       {
         "name": "Asset class",
-        "role": "attribute",
+        "role": "dimension",
         "type": "string"
       },
       {
@@ -183,11 +203,19 @@
     ],
     "hierarchies": [
       {
-        "name": "Capital programme",
+        "name": "Capital plan",
         "levels": [
-          "Programme",
-          "Project",
-          "Component"
+          "Plan",
+          "Group",
+          "Stream",
+          "Project"
+        ]
+      },
+      {
+        "name": "Asset classes",
+        "levels": [
+          "Class group",
+          "Asset class"
         ]
       }
     ]
@@ -197,12 +225,12 @@
     "file": "asset_classes.csv",
     "columns": [
       {
-        "name": "Asset class",
+        "name": "Class group",
         "role": "dimension",
         "type": "string"
       },
       {
-        "name": "Class group",
+        "name": "Asset class",
         "role": "dimension",
         "type": "string"
       },
@@ -214,6 +242,11 @@
       },
       {
         "name": "Method",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Revalued",
         "role": "attribute",
         "type": "string"
       }
@@ -243,8 +276,13 @@
         "type": "string"
       },
       {
+        "name": "Class group",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
         "name": "Asset class",
-        "role": "attribute",
+        "role": "dimension",
         "type": "string"
       },
       {
@@ -280,6 +318,15 @@
         "role": "attribute",
         "type": "date"
       }
+    ],
+    "hierarchies": [
+      {
+        "name": "Asset classes",
+        "levels": [
+          "Class group",
+          "Asset class"
+        ]
+      }
     ]
   },
   "allocators": {
@@ -297,12 +344,12 @@
         "type": "date"
       },
       {
-        "name": "Pool",
+        "name": "From",
         "role": "dimension",
         "type": "string"
       },
       {
-        "name": "Till",
+        "name": "To",
         "role": "dimension",
         "type": "string"
       },
@@ -356,7 +403,7 @@
         "type": "string"
       },
       {
-        "name": "Till",
+        "name": "Recovers",
         "role": "attribute",
         "type": "string"
       },
@@ -372,6 +419,16 @@
       },
       {
         "name": "Aircraft",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Weight band",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Time band",
         "role": "attribute",
         "type": "string"
       }

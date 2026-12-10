@@ -1,20 +1,30 @@
-Version,Date,Pool,Till,Share
-Base,2025-07-01,Terminal,Aero terminal,0.82
-Base,2025-07-01,Terminal,Commercial,0.18
-Base,2026-07-01,Terminal,Aero terminal,0.82
-Base,2026-07-01,Terminal,Commercial,0.18
-Base,2027-07-01,Terminal,Aero terminal,0.82
-Base,2027-07-01,Terminal,Commercial,0.18
-Base,2028-07-01,Terminal,Aero terminal,0.82
-Base,2028-07-01,Terminal,Commercial,0.18
-Base,2029-07-01,Terminal,Aero terminal,0.78
-Base,2029-07-01,Terminal,Commercial,0.22
-Base,2030-07-01,Terminal,Aero terminal,0.78
-Base,2030-07-01,Terminal,Commercial,0.22
-Base,2031-07-01,Terminal,Aero terminal,0.78
-Base,2031-07-01,Terminal,Commercial,0.22
-Base,,Airfield,Aero airfield,1.00
-Base,,Common,Aero airfield,0.25
-Base,,Common,Aero terminal,0.35
-Base,,Common,Commercial,0.40
-Base,,Commercial,Commercial,1.00
+Version,Date,From,To,Share
+Actuals,,Corporate,Airfield,0.30
+Actuals,,Corporate,Floorplate,0.30
+Actuals,,Corporate,Commercial,0.40
+Actuals,,Airfield,Airfield till,0.95
+Actuals,,Airfield,Commercial,0.05
+Actuals,2025-07-01,Floorplate,Specified Terminal,0.82
+Actuals,2025-07-01,Floorplate,Commercial,0.18
+Actuals,2026-07-01,Floorplate,Specified Terminal,0.82
+Actuals,2026-07-01,Floorplate,Commercial,0.18
+Actuals,2027-07-01,Floorplate,Specified Terminal,0.82
+Actuals,2027-07-01,Floorplate,Commercial,0.18
+Actuals,2028-07-01,Floorplate,Specified Terminal,0.82
+Actuals,2028-07-01,Floorplate,Commercial,0.18
+Actuals,2029-07-01,Floorplate,Specified Terminal,0.78
+Actuals,2029-07-01,Floorplate,Commercial,0.22
+Actuals,2030-07-01,Floorplate,Specified Terminal,0.78
+Actuals,2030-07-01,Floorplate,Commercial,0.22
+Actuals,2031-07-01,Floorplate,Specified Terminal,0.78
+Actuals,2031-07-01,Floorplate,Commercial,0.22
+Actuals,,Terminal Services,Specified Terminal,1.00
+Actuals,,Airfield till,Scheduled airfield,0.94
+Actuals,,Airfield till,General aviation,0.06
+Actuals,,General aviation,Fixed wing,0.55
+Actuals,,General aviation,Helicopters,0.45
+Actuals,,Specified Terminal,International,0.45
+Actuals,,Specified Terminal,Domestic Jet,0.47
+Actuals,,Specified Terminal,Domestic Turboprop,0.08
+Board,,Airfield till,Scheduled airfield,0.92
+Board,,Airfield till,General aviation,0.08

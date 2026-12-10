@@ -1,5 +1,9 @@
-Charge,Till,Basis,Market,Aircraft
-Domestic jet passenger,Aero terminal,Passengers,Domestic,Jet
-Domestic turboprop passenger,Aero terminal,Passengers,Domestic,Turboprop
-International passenger,Aero terminal,Passengers,International,
-Airfield landing,Aero airfield,MCTOW,,
+Charge,Recovers,Basis,Market,Aircraft,Weight band,Time band
+International passenger,International,Passengers,International,,,
+Domestic jet passenger,Domestic Jet,Passengers,Domestic,Jet,,
+Domestic turboprop passenger,Domestic Turboprop,Passengers,Domestic,Turboprop,,
+Landing under 30t,Scheduled airfield,MCTOW,,,Under 30t,
+Landing 30t and over,Scheduled airfield,MCTOW,,,30t and over,
+Peak movement surcharge,Scheduled airfield,Movements,,,,Peak
+GA fixed wing landing,Fixed wing,Movements,General aviation,Fixed wing,,
+Helicopter landing,Helicopters,Movements,General aviation,Helicopter,,
