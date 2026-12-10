@@ -146,6 +146,42 @@ Choices made (for Michael to confirm):
 - `prices` keeps its columns (no Weight column), so Southlake results and hashes do not move; Southlake's charges keep
   a blank Weight.
 
+## Opex after the input years, CPI and horizon warnings
+
+**Opex forecast.** `opex_forecast` sits between `input:opex` and `allocated:opex`. For each priced version (one with a
+WACC) it fills the blank years of each opex line, from a start year to the model end, by its pool's method:
+
+| Method | Blank year = | |
+| --- | --- | --- |
+| `pax_cpi` | last year x (1 + passenger growth) x (1 + CPI) | default |
+| `cpi` | last year x (1 + CPI) | |
+| `flat` | last year | |
+| `manual` | nothing (zero until rows are supplied) | |
+
+The optional `opex_forecast` dataset (Pool, From, Method) sets each pool's method and start year; a blank From, or a
+pool not listed, starts the year after the version's last year with any opex, so lines that ended earlier stay ended.
+Passenger growth is the version's total passengers this year over last year. Southlake lists its five pools
+(airfield and terminal services on pax x CPI, floorplate and corporate on CPI, commercial flat); its opex already
+runs to the model end, so nothing is added and results do not move.
+
+**CPI after the CPI rows end** holds the latest dated rate (an undated CPI, if given, still wins), for revaluation,
+price escalation and the opex forecast alike. Before, a missing CPI was an error.
+
+**Horizon warnings.** `horizon_checks` gives warnings, not errors, shown in the run report: a pricing period
+(global or a charge's own) that runs past `lastFY` is truncated at `lastFY` and named; and a priced version whose
+asset roll-forward or opex stops before the last priced year is named. The engine copies any result column called
+`Warning` into the run report (ENG-015), so other checks can be added the same way.
+
+Choices made (for Michael to confirm):
+
+- The forecast runs only for priced versions (with a WACC): Actuals stops at its last actual year.
+- A truncated period used to be an error; it is now priced on its first years with a warning, as the issue asks. A
+  period that starts outside the model years is still an error.
+- `manual` adds no rows (zero), so a pool left on manual shows up as an opex horizon warning if nothing is supplied.
+- `pax_cpi` needs passengers in both years and stops with an error otherwise (for example past the end of the
+  traffic forecast), rather than assuming zero growth.
+- "Stops" means no row at all at or after the last priced year; a row of zero still counts as present.
+
 ## Other revenue
 
 Some regulated revenue is not from a priced charge: airline leases and agency rental in the terminal, GA parking and

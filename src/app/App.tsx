@@ -70,6 +70,7 @@ export function App() {
       {notice && <div className="issue warning banner" onClick={() => setNotice(null)}>{notice}</div>}
       {result?.error && <div className="issue error banner">Engine: {result.error}</div>}
       {result && Object.entries(result.report.errors).map(([n, m]) => <div key={n} className="issue error banner">{nodeTitle(n)}: {m}</div>)}
+      {result && Object.entries(result.report.warnings ?? {}).flatMap(([n, ws]) => ws.map((w, i) => <div key={`${n}-${i}`} className="issue warning banner">{nodeTitle(n)}: {w}</div>))}
       <main>
         {tab === "start" && <StartTab onLoad={(s, note) => { replace(s); setNotice(note ?? null); setTab("data"); }} setError={setError} />}
         {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
@@ -103,7 +104,7 @@ export function App() {
 }
 
 const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices", "published_charges"];
+const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices", "published_charges", "horizon_checks"];
 function flowRank(node: string): number {
   if (node.startsWith("input:")) return -1;
   const i = FLOW.indexOf(node);

@@ -32,7 +32,10 @@ export const PERIODS = "periods";
 export interface PricingPeriod {
   name: string;
   first: number;
+  /** The last year priced: the period's own last year, or lastFY when the period runs past the model end. */
   last: number;
+  /** The last year as written; later than `last` when the period is truncated (spec CALC-PER-004). */
+  declaredLast: number;
 }
 
 /** Parse the pricingPeriods setting. */
@@ -41,9 +44,11 @@ export function parsePeriods(text: string, firstFY: number, lastFY: number, what
   for (const part of text.split(";").map((p) => p.trim()).filter((p) => p !== "")) {
     const m = /^(.+?):\s*FY(\d{4})\s*-\s*FY(\d{4})$/.exec(part);
     if (!m) throw new Error(`${what}: "${part}" should look like "PSE4: FY2028-FY2032"`);
-    const p = { name: m[1]!.trim(), first: Number(m[2]), last: Number(m[3]) };
-    if (p.last < p.first) throw new Error(`${what}: ${p.name} ends before it starts`);
-    if (p.first < firstFY || p.last > lastFY) throw new Error(`${what}: ${p.name} runs outside the model years FY${firstFY}-FY${lastFY}`);
+    const declaredLast = Number(m[3]);
+    const p = { name: m[1]!.trim(), first: Number(m[2]), last: Math.min(declaredLast, lastFY), declaredLast };
+    if (declaredLast < p.first) throw new Error(`${what}: ${p.name} ends before it starts`);
+    // A period that starts inside the model but runs past its end is truncated at lastFY (a warning, CALC-PER-004).
+    if (p.first < firstFY || p.first > lastFY) throw new Error(`${what}: ${p.name} runs outside the model years FY${firstFY}-FY${lastFY}`);
     const clash = out.find((q) => p.first <= q.last && q.first <= p.last);
     if (clash) throw new Error(`${what}: ${p.name} overlaps ${clash.name}`);
     if (out.some((q) => q.name === p.name)) throw new Error(`${what}: ${p.name} is named twice`);
@@ -104,7 +109,7 @@ export function periodClock(settings: Parameters<typeof intSetting>[0]): (p: Pri
 
 export const periodsNode: CalcNode = {
   id: PERIODS,
-  version: 2,
+  version: 3,
   reads: {
     datasets: [],
     settings: ["firstFY", "lastFY", "pricingPeriods", ...TIMING_SETTINGS],

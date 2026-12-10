@@ -6,7 +6,7 @@
  * it declares, and the output hashes of the nodes it reads). If none of those
  * changed, the result cannot have changed, so the node is not run.
  */
-import type { CalcNode, NodeInputs } from "../contracts/node.js";
+import { WARNING_COLUMN, type CalcNode, type NodeInputs } from "../contracts/node.js";
 import type { ModelState } from "../contracts/state.js";
 import { parseTable, type Table } from "../contracts/table.js";
 import { buildGraph, type Graph } from "./graph.js";
@@ -29,6 +29,8 @@ export interface RunReport {
   errors: Record<string, string>;
   /** Nodes not run because a node they read failed. */
   skipped: string[];
+  /** Warnings per node, from the rows of a result with a Warning column (ran or reused); nodes without warnings are left out. */
+  warnings: Record<string, string[]>;
   /**
    * True when the run was cancelled at a node boundary. Nodes not reached keep
    * whatever result an earlier run left; the next run recalculates them only if
@@ -151,7 +153,12 @@ export class Engine {
         this.cache.set(id, { table, inputHash, outputHash: hashValue(table) });
         report.ran.push(id);
       }
-      report.outputHashes[id] = this.cache.get(id)!.outputHash;
+      const result = this.cache.get(id)!;
+      report.outputHashes[id] = result.outputHash;
+      if (result.table.columns.some((c) => c.name === WARNING_COLUMN)) {
+        const found = result.table.rows.map((r) => r[WARNING_COLUMN]).filter((w) => w !== null && w !== undefined && w !== "").map(String);
+        if (found.length) report.warnings[id] = found;
+      }
       return status;
     }
   }
@@ -182,7 +189,7 @@ export class Engine {
 }
 
 export function emptyReport(): RunReport {
-  return { ran: [], reused: [], outputHashes: {}, errors: {}, skipped: [] };
+  return { ran: [], reused: [], outputHashes: {}, errors: {}, skipped: [], warnings: {} };
 }
 
 function deepFreeze<T>(value: T): T {

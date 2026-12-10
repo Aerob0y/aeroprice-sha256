@@ -14,3 +14,4 @@
 - **ENG-012** The engine SHALL report each node to an optional callback as soon as that node is done, in run (dependency) order, with its status and, when it has one, its result. Test: `tests/engineRun.test.ts`.
 - **ENG-013** The engine worker SHALL post each node's result as soon as it is done and then a done message with the run report, so the app can show a result before the rest of the model finishes. Test: `tests/engineRun.test.ts`.
 - **ENG-014** A newer request to the engine worker SHALL stop the run in progress at its next node boundary; the stopped run SHALL post nothing more, and the app SHALL ignore messages from any run but the newest. Test: `tests/engineRun.test.ts`.
+- **ENG-015** When a node's result (run or reused) has a column named `Warning`, the engine SHALL copy its non-blank values into the run report's `warnings` under that node's id; nodes without warnings SHALL be left out. Test: `tests/engine.test.ts`.

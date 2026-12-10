@@ -52,7 +52,7 @@ const dec = (v: unknown) => (v === null || v === undefined || v === "" ? ZERO : 
 
 export const assetRollNode: CalcNode = {
   id: ASSET_ROLL,
-  version: 2,
+  version: 3,
   reads: {
     datasets: [],
     settings: ["firstFY", "lastFY", "yearEndMonth"],

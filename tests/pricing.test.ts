@@ -60,7 +60,8 @@ describe("periods", () => {
   it("rejects a badly written, overlapping or out-of-range period, or unknown timing (covers CALC-PER-002)", () => {
     expect(() => run("P1 FY2028-FY2029")).toThrow(/should look like/);
     expect(() => run("P1: FY2028-FY2030; P2: FY2030-FY2032")).toThrow(/P2 overlaps P1/);
-    expect(() => run("P1: FY2028-FY2040")).toThrow(/outside the model years/);
+    expect(() => run("P1: FY2024-FY2030")).toThrow(/outside the model years/);
+    expect(() => run("P1: FY2035-FY2036")).toThrow(/outside the model years/);
     expect(() => run("P1: FY2028-FY2029", "start")).toThrow(/cashFlowTiming/);
     expect(() => run("P1: FY2028-FY2029", "days", 365)).toThrow(/revenueDaysBeforeYearEnd must be from 0 to 364/);
     expect(() => run("P1: FY2028-FY2029", "days", 148, -1)).toThrow(/expenditureDaysBeforeYearEnd must be from 0 to 364/);
@@ -264,7 +265,7 @@ describe("building blocks and prices on Southlake", () => {
       // expenditure dates, allocation transfers at year starts, +closing on the period's last day.
       const flows: [Decimal, Decimal][] = [];
       const fyOf = (r: Table["rows"][number]) => Number(String(r.FY).slice(2));
-      const period = { name: String(rows[0]!.Period), first: fyOf(rows[0]!), last: fyOf(rows.at(-1)!) };
+      const period = { name: String(rows[0]!.Period), first: fyOf(rows[0]!), last: fyOf(rows.at(-1)!), declaredLast: fyOf(rows.at(-1)!) };
       rows.forEach((r, i) => {
         const c = clock(period, fyOf(r));
         const t = { "Opening years": c.open, "Discount years": c.rev, "Expenditure years": c.exp, "Closing years": c.close };

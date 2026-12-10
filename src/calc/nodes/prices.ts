@@ -201,7 +201,7 @@ export function priceIndex(
 
 export const pricesNode: CalcNode = {
   id: PRICES,
-  version: 6,
+  version: 7,
   reads: {
     datasets: ["charges"],
     settings: ["priceEscalation", "firstFY", "lastFY", ...TIMING_SETTINGS],

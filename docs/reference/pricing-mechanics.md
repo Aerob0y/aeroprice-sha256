@@ -555,6 +555,10 @@ prices (CALC-PRC-011). Allocation-driven relativity needs no extra feature: allo
 - **Terminal value at the horizon**: straight-line RAB, residual RAB, or zero if the horizon covers every life.
   Decide explicitly.
 
+**aeroprice today.** Opex forecast per pool by pax_cpi (default), cpi, flat or manual from a set year
+(CALC-OPX-001/002); CPI holds its last rate (CALC-PAR-002); truncated periods and asset or opex horizons short of the
+last priced year are run-report warnings (CALC-PER-004, CALC-HOR-001). Terminal value is not built.
+
 ---
 
 ## 17. Checks the engines ran

@@ -525,5 +525,31 @@
         "type": "string"
       }
     ]
+  },
+  "opex_forecast": {
+    "dataset": "opex_forecast",
+    "file": "opex_forecast.csv",
+    "columns": [
+      {
+        "name": "Pool",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "From",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Method",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Note",
+        "role": "ignore",
+        "type": "string"
+      }
+    ]
   }
 }
