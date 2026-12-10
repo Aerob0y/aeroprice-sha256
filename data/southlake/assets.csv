@@ -1,13 +1,15 @@
-Asset ID,Description,Asset class,Pool,Commissioning date,Cost,Opening book value,Remaining life years,Disposal date
-A001,Runway pavement,Pavement,Airfield,2004-06-30,42000,23100,18,
-A002,Runway lighting,Lighting,Airfield,2014-06-30,3600,2160,8,
-A003,Terminal building,Buildings,Terminal,2001-06-30,38000,25840,25,
-A004,Terminal fitout 2010,Fitout,Terminal,2010-06-30,6000,0,0,
-A005,Baggage system,Plant,Terminal,2018-06-30,4500,900,2,2029-06-30
-A006,Airfield land,Land,Airfield,1995-06-30,8000,8000,,
-A007,Commercial land,Land,Commercial,1995-06-30,5000,5000,,
-A008,Car park,Pavement,Commercial,2012-06-30,6400,4160,26,
-A009,Administration building,Buildings,Common,2008-06-30,7000,4480,32,
-A010,IT systems,Plant,Common,2017-06-30,2000,200,1,
-A011,Apron,Pavement,Airfield,2006-06-30,12000,7200,20,
-A012,Fire station,Buildings,Airfield,2016-06-30,5000,4000,40,
+Asset ID,Description,Class group,Asset class,Pool,Commissioning date,Cost,Opening book value,Remaining life years,Disposal date
+A001,Runway,Airfield,Runway,Airfield,2004-06-30,42000,23100,16,
+A002,Runway lighting,Airfield,Lighting,Airfield,2014-06-30,3600,2160,8,
+A003,Runway overlay 2018,Airfield,Overlay,Airfield,2018-06-30,9000,4200,7,
+A004,Terminal building,Buildings,Buildings,Floorplate,2001-06-30,38000,25840,25,
+A005,Terminal fitout 2010,Buildings,Furniture & Fittings,Floorplate,2010-06-30,6000,0,0,
+A006,Baggage system,Vehicles & Plant,Plant & Equipment,Terminal Services,2018-06-30,4500,900,2,2029-06-30
+A007,Airfield land,Land,Land,Airfield,1995-06-30,8000,8000,,
+A008,Commercial land,Land,Land,Commercial,1995-06-30,5000,5000,,
+A009,Car park,Landside,Car Parking & Roading,Commercial,2012-06-30,6400,4160,11,
+A010,Administration building,Buildings,Buildings,Corporate,2008-06-30,7000,4480,32,
+A011,IT systems,Other,Intangible,Corporate,2022-06-30,2000,200,1,
+A012,Fire appliances,Vehicles & Plant,Crash Fire Services,Airfield,2016-06-30,2400,400,2,
+A013,Fire station,Buildings,Buildings,Airfield,2016-06-30,5000,4000,40,
+A014,Water and wastewater,Landside,Utilities,Floorplate,2011-06-30,3000,1880,25,

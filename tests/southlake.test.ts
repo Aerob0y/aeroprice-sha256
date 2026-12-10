@@ -13,7 +13,7 @@ const resolve = (name: string, v: string) => resolveVersion(ds[name]!, ds.versio
 
 describe("Southlake Regional dummy data (covers DATA-001)", () => {
   it("loads every file with no errors and stays small", () => {
-    for (const t of Object.values(ds)) expect(t.rows.length).toBeLessThan(100);
+    for (const t of Object.values(ds)) expect(t.rows.length).toBeLessThan(150);
   });
 
   it("has a version chain three deep and a sibling branch", () => {
@@ -22,13 +22,16 @@ describe("Southlake Regional dummy data (covers DATA-001)", () => {
     expect(parents).toMatchObject({ Base: "Actuals", Board: "Base", Washup: "Board", "High pax": "Base" });
   });
 
-  it("has three-level hierarchies with ragged branches and repeated names under different parents", () => {
+  it("has deep hierarchies, ragged branches, two hierarchies on one dataset, and repeated names under different parents", () => {
     const h = ds.opex!.hierarchies![0]!;
     const depths = new Set(ds.opex!.rows.map((r) => memberPath(r, h).length));
     expect([...depths].sort()).toEqual([2, 3]);
+    expect(ds.capex!.hierarchies!.map((x) => x.levels.length)).toEqual([4, 2]);
     const ch = ds.capex!.hierarchies![0]!;
-    const fitouts = new Set(ds.capex!.rows.filter((r) => r.Component === "Fitout").map((r) => memberPath(r, ch).join(" > ")));
-    expect(fitouts.size).toBeGreaterThan(1);
+    const tech = new Set(ds.capex!.rows.filter((r) => r.Stream === "Technology").map((r) => memberPath(r, ch).slice(0, 3).join(" > ")));
+    expect(tech.size).toBeGreaterThan(1);
+    // ZQN-style asset classes, each under a class group
+    expect(new Set(ds.asset_classes!.rows.map((r) => r["Class group"])).size).toBe(6);
   });
 
   it("covers the traffic edge cases: monthly actuals, a zero year and a new airline", () => {
@@ -46,18 +49,21 @@ describe("Southlake Regional dummy data (covers DATA-001)", () => {
     expect(ds.capex!.rows.some((r) => String(r.Amount).startsWith("-"))).toBe(true);
     expect(ds.assets!.rows.some((r) => r["Asset class"] === "Land" && r["Remaining life years"] === null)).toBe(true);
     expect(ds.assets!.rows.some((r) => r["Opening book value"] === "0")).toBe(true);
+    expect(ds.traffic!.rows.some((r) => r.Passengers === 0 && (r.Movements as number) > 0)).toBe(true); // GA: movements, no passengers
+    expect(new Set(ds.traffic!.rows.map((r) => r["Time band"]))).toEqual(new Set([null, "Peak", "Off-peak"]));
     expect(ds.assets!.rows.some((r) => r["Disposal date"] !== null)).toBe(true);
     expect(ds.capex!.rows.some((r) => r.Pool === "Commercial")).toBe(true);
-    const stage2 = (v: string) => resolve("capex", v).filter((r) => r.Project === "Expansion stage 2" && r.Amount !== "0").map((r) => r.Date).sort();
+    const stage2 = (v: string) => resolve("capex", v).filter((r) => r.Project === "1.1.02 Terminal expansion stage 2" && r.Amount !== "0").map((r) => r.Date).sort();
     expect(stage2("Board")).toEqual(["2029-07-01", "2030-07-01", "2030-07-01"]);
     expect(stage2("Washup")).toEqual(["2030-07-01", "2031-07-01", "2031-07-01"]);
   });
 
-  it("has allocator shares that add to one for every pool and year", () => {
-    const rows = resolve("allocators", "Base");
-    const sums = new Map<string, number>();
-    for (const r of rows) sums.set(`${r.Pool}|${r.Date}`, (sums.get(`${r.Pool}|${r.Date}`) ?? 0) + Number(r.Share));
-    for (const [k, s] of sums) expect(s, k).toBeCloseTo(1, 9);
+  it("has an allocation chain four steps deep, a pool feeding other pools, and shares that change by year", () => {
+    const rows = resolve("allocators", "Base"); // allocator rows sit in Actuals, the root, so every version inherits them
+    const from = new Set(rows.map((r) => r.From));
+    expect(rows.some((r) => r.From === "Corporate" && from.has(r.To))).toBe(true);
+    expect(rows.some((r) => r.From === "General aviation" && r.To === "Helicopters")).toBe(true);
+    expect(rows.some((r) => r.Date !== null) && rows.some((r) => r.Date === null)).toBe(true);
   });
 
   it("lets a child version override an undated parameter", () => {

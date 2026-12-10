@@ -16,15 +16,22 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
   const dims = table.columns.filter((c) => c.role === "dimension" && c.name !== "Version" && c.name !== "FY");
   const versions = distinct(table, "Version");
   const prefer = versions.find((v) => v === "Base") ?? versions[0];
-  const h = table.hierarchies?.[0];
+  const endPoints = table.columns.some((c) => c.name === "End point");
+  const h = endPoints ? undefined : table.hierarchies?.[0];
+  const pools = node === "allocation" ? distinct(table, "Pool") : [];
   return {
     id: `${node}:${Date.now()}`,
     title,
     node,
     measure: facts[0]?.name ?? "",
     x: table.columns.some((c) => c.name === "FY") ? "FY" : (dims[0]?.name ?? ""),
-    series: h ? null : (dims.find((d) => d.name !== "FY")?.name ?? null),
-    filters: prefer ? { Version: [prefer] } : {},
+    series: endPoints ? "End point" : h ? null : (dims.find((d) => d.name !== "FY")?.name ?? null),
+    filters: {
+      ...(prefer ? { Version: [prefer] } : {}),
+      ...(pools[0] ? { Pool: [pools[0]] } : {}),
+      // Never stack different units: charge volumes start on passenger charges only.
+      ...(node === "charge_volumes" ? { Basis: ["Passengers"] } : {}),
+    },
     drill: h ? { hierarchy: h.name, path: [] } : null,
     type: "stacked",
   };

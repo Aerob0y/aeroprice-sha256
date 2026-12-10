@@ -36,3 +36,24 @@ scenario can combine, say, High pax traffic with the Washup capital plan.
 Traffic for the selected version (inheritance applied) is assigned to a financial year from each row's date, kept
 only if the year is inside the model horizon, and summed by year, market and aircraft. Monthly and annual rows can
 sit in the same file. Passengers, movements and MCTOW must be whole numbers of zero or more.
+
+## Allocation
+
+Allocators are rows of From, To and Share. A node that receives cost can pass it on, to any depth, so a cost can go
+Corporate > Airfield > Airfield till > General aviation > Helicopters. A node with no outgoing rows is an end point.
+For each version and financial year:
+
+1. Take each node's rows for that year if it has dated ones, otherwise its undated rows.
+2. Check that the shares out of every node add to exactly 1, none is negative, and no route loops.
+3. From every node with outgoing rows, follow every route to its end point and multiply the shares along it.
+
+The `allocation` result lists those routes (Step 1..Step N, a drill-down hierarchy called Route) with their shares.
+Each cost dataset with a Pool attribute (opex, capex) is then spread along its pool's routes as `allocated:<dataset>`.
+A pool with no allocator rows keeps its cost. The total out always equals the total in.
+
+## Charge volumes
+
+Each charge names a Basis (a traffic fact: Passengers, Movements or MCTOW), the end point it recovers, and optional
+filters (Market, Aircraft, Weight band, Time band). Its volume is the basis summed over matching traffic. A blank
+filter means all, so landing charges by weight band, a peak surcharge on peak movements, and per-movement GA and
+helicopter charges are all just rows in `charges.csv`. Pricing them comes later.

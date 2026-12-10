@@ -13,51 +13,51 @@ Base,2028-07-01,Operations,Airfield,Rescue fire service,Airfield,4389.4
 Base,2029-07-01,Operations,Airfield,Rescue fire service,Airfield,4477.2
 Base,2030-07-01,Operations,Airfield,Rescue fire service,Airfield,4566.8
 Base,2031-07-01,Operations,Airfield,Rescue fire service,Airfield,4658.1
-Actuals,2025-07-01,Operations,Terminal,Cleaning,Terminal,1500.0
-Base,2026-07-01,Operations,Terminal,Cleaning,Terminal,1537.5
-Base,2027-07-01,Operations,Terminal,Cleaning,Terminal,1572.9
-Base,2028-07-01,Operations,Terminal,Cleaning,Terminal,1605.9
-Base,2029-07-01,Operations,Terminal,Cleaning,Terminal,1638.0
-Base,2030-07-01,Operations,Terminal,Cleaning,Terminal,1670.8
-Base,2031-07-01,Operations,Terminal,Cleaning,Terminal,1704.2
-Actuals,2025-07-01,Operations,Terminal,Utilities,Terminal,1900.0
-Base,2026-07-01,Operations,Terminal,Utilities,Terminal,1947.5
-Base,2027-07-01,Operations,Terminal,Utilities,Terminal,1992.3
-Base,2028-07-01,Operations,Terminal,Utilities,Terminal,2034.1
-Base,2029-07-01,Operations,Terminal,Utilities,Terminal,2074.8
-Base,2030-07-01,Operations,Terminal,Utilities,Terminal,2116.3
-Base,2031-07-01,Operations,Terminal,Utilities,Terminal,2158.6
-Actuals,2025-07-01,Operations,Terminal,Utilities recharge,Terminal,-600.0
-Base,2026-07-01,Operations,Terminal,Utilities recharge,Terminal,-615.0
-Base,2027-07-01,Operations,Terminal,Utilities recharge,Terminal,-629.1
-Base,2028-07-01,Operations,Terminal,Utilities recharge,Terminal,-642.4
-Base,2029-07-01,Operations,Terminal,Utilities recharge,Terminal,-655.2
-Base,2030-07-01,Operations,Terminal,Utilities recharge,Terminal,-668.3
-Base,2031-07-01,Operations,Terminal,Utilities recharge,Terminal,-681.7
-Base,2029-07-01,Operations,Terminal,Stage 1 operating costs,Terminal,900.0
-Base,2030-07-01,Operations,Terminal,Stage 1 operating costs,Terminal,918.0
-Base,2031-07-01,Operations,Terminal,Stage 1 operating costs,Terminal,936.4
-Actuals,2025-07-01,Corporate,Finance,Finance,Common,1300.0
-Base,2026-07-01,Corporate,Finance,Finance,Common,1332.5
-Base,2027-07-01,Corporate,Finance,Finance,Common,1363.1
-Base,2028-07-01,Corporate,Finance,Finance,Common,1391.8
-Base,2029-07-01,Corporate,Finance,Finance,Common,1419.6
-Base,2030-07-01,Corporate,Finance,Finance,Common,1448.0
-Base,2031-07-01,Corporate,Finance,Finance,Common,1477.0
-Actuals,2025-07-01,Corporate,People,Human resources,Common,800.0
-Base,2026-07-01,Corporate,People,Human resources,Common,820.0
-Base,2027-07-01,Corporate,People,Human resources,Common,838.9
-Base,2028-07-01,Corporate,People,Human resources,Common,856.5
-Base,2029-07-01,Corporate,People,Human resources,Common,873.6
-Base,2030-07-01,Corporate,People,Human resources,Common,891.1
-Base,2031-07-01,Corporate,People,Human resources,Common,908.9
-Actuals,2025-07-01,Corporate,Insurance,,Common,1100.0
-Base,2026-07-01,Corporate,Insurance,,Common,1127.5
-Base,2027-07-01,Corporate,Insurance,,Common,1153.4
-Base,2028-07-01,Corporate,Insurance,,Common,1177.7
-Base,2029-07-01,Corporate,Insurance,,Common,1201.2
-Base,2030-07-01,Corporate,Insurance,,Common,1225.2
-Base,2031-07-01,Corporate,Insurance,,Common,1249.7
+Actuals,2025-07-01,Operations,Terminal,Cleaning,Terminal Services,1500.0
+Base,2026-07-01,Operations,Terminal,Cleaning,Terminal Services,1537.5
+Base,2027-07-01,Operations,Terminal,Cleaning,Terminal Services,1572.9
+Base,2028-07-01,Operations,Terminal,Cleaning,Terminal Services,1605.9
+Base,2029-07-01,Operations,Terminal,Cleaning,Terminal Services,1638.0
+Base,2030-07-01,Operations,Terminal,Cleaning,Terminal Services,1670.8
+Base,2031-07-01,Operations,Terminal,Cleaning,Terminal Services,1704.2
+Actuals,2025-07-01,Operations,Terminal,Utilities,Floorplate,1900.0
+Base,2026-07-01,Operations,Terminal,Utilities,Floorplate,1947.5
+Base,2027-07-01,Operations,Terminal,Utilities,Floorplate,1992.3
+Base,2028-07-01,Operations,Terminal,Utilities,Floorplate,2034.1
+Base,2029-07-01,Operations,Terminal,Utilities,Floorplate,2074.8
+Base,2030-07-01,Operations,Terminal,Utilities,Floorplate,2116.3
+Base,2031-07-01,Operations,Terminal,Utilities,Floorplate,2158.6
+Actuals,2025-07-01,Operations,Terminal,Utilities recharge,Floorplate,-600.0
+Base,2026-07-01,Operations,Terminal,Utilities recharge,Floorplate,-615.0
+Base,2027-07-01,Operations,Terminal,Utilities recharge,Floorplate,-629.1
+Base,2028-07-01,Operations,Terminal,Utilities recharge,Floorplate,-642.4
+Base,2029-07-01,Operations,Terminal,Utilities recharge,Floorplate,-655.2
+Base,2030-07-01,Operations,Terminal,Utilities recharge,Floorplate,-668.3
+Base,2031-07-01,Operations,Terminal,Utilities recharge,Floorplate,-681.7
+Base,2029-07-01,Operations,Terminal,Stage 1 operating costs,Floorplate,900.0
+Base,2030-07-01,Operations,Terminal,Stage 1 operating costs,Floorplate,918.0
+Base,2031-07-01,Operations,Terminal,Stage 1 operating costs,Floorplate,936.4
+Actuals,2025-07-01,Corporate,Finance,Finance,Corporate,1300.0
+Base,2026-07-01,Corporate,Finance,Finance,Corporate,1332.5
+Base,2027-07-01,Corporate,Finance,Finance,Corporate,1363.1
+Base,2028-07-01,Corporate,Finance,Finance,Corporate,1391.8
+Base,2029-07-01,Corporate,Finance,Finance,Corporate,1419.6
+Base,2030-07-01,Corporate,Finance,Finance,Corporate,1448.0
+Base,2031-07-01,Corporate,Finance,Finance,Corporate,1477.0
+Actuals,2025-07-01,Corporate,People,Human resources,Corporate,800.0
+Base,2026-07-01,Corporate,People,Human resources,Corporate,820.0
+Base,2027-07-01,Corporate,People,Human resources,Corporate,838.9
+Base,2028-07-01,Corporate,People,Human resources,Corporate,856.5
+Base,2029-07-01,Corporate,People,Human resources,Corporate,873.6
+Base,2030-07-01,Corporate,People,Human resources,Corporate,891.1
+Base,2031-07-01,Corporate,People,Human resources,Corporate,908.9
+Actuals,2025-07-01,Corporate,Insurance,,Corporate,1100.0
+Base,2026-07-01,Corporate,Insurance,,Corporate,1127.5
+Base,2027-07-01,Corporate,Insurance,,Corporate,1153.4
+Base,2028-07-01,Corporate,Insurance,,Corporate,1177.7
+Base,2029-07-01,Corporate,Insurance,,Corporate,1201.2
+Base,2030-07-01,Corporate,Insurance,,Corporate,1225.2
+Base,2031-07-01,Corporate,Insurance,,Corporate,1249.7
 Actuals,2025-07-01,Commercial,Property,Property management,Commercial,700.0
 Base,2026-07-01,Commercial,Property,Property management,Commercial,717.5
 Base,2027-07-01,Commercial,Property,Property management,Commercial,734.0

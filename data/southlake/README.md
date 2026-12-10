@@ -1,8 +1,9 @@
 # Southlake Regional: dummy airport
 
 A fictional airport, broadly the shape of a mid-sized New Zealand airport: about 2.9 million passengers, domestic
-jet, domestic turboprop and international services, a terminal expansion in two stages, and a June year end. The
-files are small on purpose (under 100 rows each) so development stays fast. Amounts are NZD thousands.
+jet, domestic turboprop and international services, general aviation and helicopters, a terminal expansion in two
+stages, and a June year end. Asset classes follow ZQN's, grouped one level up. The files are small on purpose
+(under 150 rows each) so development stays fast. Amounts are NZD thousands.
 
 `marking.json` is the column marking a user would make on upload; `settings.json` holds the default settings.
 The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
@@ -10,14 +11,14 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | File | Hierarchy | What it holds |
 | --- | --- | --- |
 | `versions.csv` | Version > Parent | Actuals > Base > Board > Washup, and High pax as a second child of Base |
-| `traffic.csv` | Market > Aircraft | Passengers, movements, MCTOW by airline, FY2026 to FY2032 |
-| `opex.csv` | Division > Department > Cost centre | Operating costs by cost centre, with the pool each belongs to |
-| `capex.csv` | Programme > Project > Component | Capital plan with asset class, pool and commissioning date |
-| `assets.csv` | (by asset) | Opening asset register at 30 June 2026 |
-| `asset_classes.csv` | Class group > Asset class | Lives and depreciation method |
-| `allocators.csv` | | Shares of each pool going to each till, by year |
+| `traffic.csv` | Market > Aircraft | Passengers, movements, MCTOW by airline, weight band and time band (peak, off-peak), FY2026 to FY2032 |
+| `opex.csv` | Division > Department > Cost centre | Operating costs by cost centre, with the allocation pool each starts in |
+| `capex.csv` | Plan > Group > Stream > Project, and Class group > Asset class | Capital plan with pool and commissioning date |
+| `assets.csv` | Class group > Asset class | Opening asset register at 30 June 2026 |
+| `asset_classes.csv` | Class group > Asset class | ZQN's asset classes under six groups: life, method, revalued or not |
+| `allocators.csv` | From > To, any depth | Pools (Airfield, Floorplate, Terminal Services, Corporate, Commercial) through tills to end points such as Helicopters or Domestic Jet |
 | `parameters.csv` | | WACC, tax rate, CPI |
-| `charges.csv` | | The four charges and what volume each is priced on |
+| `charges.csv` | | Eight charges: passenger by market, landing by weight band on MCTOW, a peak movement surcharge, GA and helicopter landings; each names the end point it recovers |
 
 ## Edge cases built in
 
@@ -31,15 +32,21 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | Monthly actuals alongside annual rows | `traffic.csv`, Airline A domestic jet FY2026 |
 | A year with zero passengers | `traffic.csv`, turboprop FY2031 |
 | A new airline from FY2029 | `traffic.csv`, Airline C |
-| Ragged hierarchy (two levels in a three-level hierarchy) | `opex.csv` Corporate > Insurance; `capex.csv` Runway reseal, Land purchase |
-| The same name under different parents | `capex.csv`, Fitout under stage 1 and stage 2 |
-| Negative amounts | `opex.csv` utilities recharge; `capex.csv` fitout credit |
+| Ragged hierarchy (two levels in a three-level hierarchy) | `opex.csv` Corporate > Insurance |
+| Two hierarchies on one dataset, one four levels deep | `capex.csv` |
+| The same name under different parents | `capex.csv`, Technology stream under Terminal and Corporate |
+| Negative amounts | `opex.csv` utilities recharge; `capex.csv` fitout credit (added to the same project line) |
 | A cost centre that starts part way through | `opex.csv`, Stage 1 operating costs from FY2030 |
 | Land, not depreciated, no life | `assets.csv`, `asset_classes.csv` |
-| A fully depreciated asset still in use | `assets.csv`, A004 |
-| An asset with one year of life left | `assets.csv`, A010 |
-| A disposal inside the horizon | `assets.csv`, A005 baggage system |
-| A commercial-only project (no aero share) | `capex.csv`, Hotel site servicing |
-| Allocator shares that change part way through | `allocators.csv`, Terminal from FY2030 |
-| Undated allocator rows that apply to every year | `allocators.csv`, Airfield, Common, Commercial |
-| A charge with a blank dimension meaning "all" | `charges.csv`, International (all aircraft), Airfield landing |
+| A fully depreciated asset still in use | `assets.csv`, A005 |
+| An asset with one year of life left | `assets.csv`, A011 |
+| A disposal inside the horizon | `assets.csv`, A006 baggage system |
+| A commercial-only project (no aero share) | `capex.csv`, Non-Aeronautical Land |
+| Allocation four steps deep | `allocators.csv`, Corporate > Airfield > Airfield till > General aviation > Helicopters |
+| A pool that feeds other pools | `allocators.csv`, Corporate into Airfield and Floorplate |
+| Allocator shares that change part way through | `allocators.csv`, Floorplate from FY2030 |
+| Undated allocator rows that apply to every year | `allocators.csv`, all except Floorplate |
+| A child version that changes an allocator | `allocators.csv`, Board: more airfield to general aviation (all other allocator rows sit in Actuals, the root version, so every version inherits them) |
+| Movements with no passengers | `traffic.csv`, general aviation and helicopters |
+| Traffic split by time band, and rows with no time band | `traffic.csv`, jets split peak and off-peak; turboprop and monthly actuals not |
+| A charge with blank attributes meaning "all" | `charges.csv`, International (all aircraft), landing by weight band |
