@@ -47,6 +47,12 @@ function withBaseline(spec: ChartSpec, baseline: string | undefined): ChartSpec 
   return baseline ? { ...rest, baseline } : rest;
 }
 
+/** The spec with the running total on or off; `cumulative` is left out when off, as in older saved charts. */
+function withCumulative(spec: ChartSpec, on: boolean): ChartSpec {
+  const { cumulative: _old, ...rest } = spec;
+  return on ? { ...rest, cumulative: true } : rest;
+}
+
 function distinct(table: Table, col: string): string[] {
   if (!table.columns.some((c) => c.name === col)) return [];
   return [...new Set(table.rows.map((r) => (r[col] === null ? BLANK : String(r[col]))))].sort(naturalSort);
@@ -129,6 +135,10 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
             <option value="line">Lines</option>
             <option value="area">Stacked area</option>
           </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={!!spec.cumulative} onChange={(e) => onChange(withCumulative(spec, e.target.checked))} />
+          Cumulative
         </label>
       </div>
 

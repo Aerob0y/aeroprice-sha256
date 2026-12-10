@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { Engine } from "../src/engine/engine.js";
-import { aggregate, toCsv } from "../src/graphing/aggregate.js";
+import { aggregate, runningTotal, toCsv } from "../src/graphing/aggregate.js";
+import { ChartSpec as ChartSpecSchema } from "../src/contracts/chart.js";
 import { axisScale, unitWords } from "../src/graphing/units.js";
 import { sum, totals } from "../src/graphing/totals.js";
 import { defaultSpec } from "../src/app/components/Explorer.js";
@@ -168,5 +169,29 @@ describe("totals", () => {
     // CSV: a last Total row with each series' total.
     const csv = toCsv(data, "FY").trim().split("\n");
     expect(csv.at(-1)).toBe(["Total", ...t.bySeries.map((v) => v ?? "")].join(","));
+  });
+});
+
+describe("cumulative", () => {
+  it("gives running totals whose last value is each series' total (covers GRA-013)", () => {
+    const byProject = capex({ series: "Project" });
+    const plain = aggregate(capexTable, byProject);
+    const cum = aggregate(capexTable, { ...byProject, cumulative: true });
+    expect(cum.cumulative).toBe(true);
+    expect(plain.cumulative).toBeUndefined();
+    const t = totals(plain);
+    cum.series.forEach((s, i) => {
+      expect(s.name).toBe(plain.series[i]!.name);
+      // The last value is the total of the row with cumulative off.
+      expect(s.values.at(-1)).toBe(t.bySeries[i]);
+    });
+    expect(totals(cum).bySeries).toEqual(t.bySeries);
+    expect(runningTotal([null, "1.1", null, "2.2"])).toEqual([null, "1.1", "1.1", "3.3"]);
+    expect(chartOption(cum, "stacked", "Capex", undefined, false).title.subtext).toContain("cumulative");
+    expect(chartOption(plain, "stacked", "Capex", undefined, false).title.subtext).not.toContain("cumulative");
+    // Saved with the chart, and older charts without it read as off.
+    expect(ChartSpecSchema.parse({ ...byProject, cumulative: true }).cumulative).toBe(true);
+    const { cumulative: _c, ...old } = ChartSpecSchema.parse(byProject);
+    expect(aggregate(capexTable, old).cumulative).toBeUndefined();
   });
 });

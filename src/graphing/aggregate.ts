@@ -100,14 +100,23 @@ export function aggregate(table: Table, spec: ChartSpec): ChartData {
     .sort(([, a], [, b]) => naturalSort(a.group, b.group) || naturalSort(a.version ?? "", b.version ?? ""))
     .map(([key, { group, version }]) => ({
       name: version === null ? group : seriesColumn ? `${group} (${version})` : version,
-      values: categories.map((c) => sums.get(key)!.get(c)?.toString() ?? null),
+      values: (spec.cumulative ? runningTotal : (v: (string | null)[]) => v)(categories.map((c) => sums.get(key)!.get(c)?.toString() ?? null)),
       ...(version === null ? {} : { group, version }),
     }));
   const candidates = versionList.filter((v) => v !== baseline);
   const chosen = spec.filters[VERSION]?.find((v) => candidates.includes(v));
   const primary = chosen ?? (candidates.includes("Base") ? "Base" : (candidates[0] ?? versionList[0]!));
   const versions = byVersion ? { list: versionList, primary, ...(baseline && baseline !== primary && versionList.includes(baseline) ? { baseline } : {}) } : null;
-  return { categories, series, seriesColumn, versions, domain, unit };
+  return { categories, series, seriesColumn, versions, domain, unit, ...(spec.cumulative ? { cumulative: true } : {}) };
+}
+
+/** A running total, exact: an empty value after the first one carries the total so far; leading empties stay empty. */
+export function runningTotal(values: (string | null)[]): (string | null)[] {
+  let total: Decimal | null = null;
+  return values.map((v) => {
+    if (v !== null) total = (total ?? new Decimal(0)).plus(new Decimal(v));
+    return total === null ? null : total.toString();
+  });
 }
 
 /**

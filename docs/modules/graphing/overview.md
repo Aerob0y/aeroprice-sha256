@@ -1,7 +1,7 @@
 # Graphing: overview
 
 **Takes in:** a result table and a chart spec (`src/contracts/chart.ts`): measure, x axis, split (a dimension, or a
-hierarchy to drill into), filters, chart type.
+hierarchy to drill into), filters, chart type, an optional baseline version and running total.
 **Gives out:** chart data (exact sums as text), drawn with ECharts, and CSV and PNG exports.
 **Must never:** compute model values beyond sums and filters for display.
 
@@ -25,6 +25,7 @@ filters remove others, and the class groups (Terminal, Commercial, Landside, Cor
 fixed colours; "Other" is grey. A baseline version, picked next to the chart type, is drawn as a thinner dashed line in
 each series' colour, left out of the legend and named in the subtitle. Units are shown in words and scaled per axis ($m, $k, $; $ or cents; % with enough decimals);
 rows in different units (charge bases) are never stacked. Stacked bars show their total on top; the numbers table
-has Total rows and a Total column, and "–" marks an empty cell. Choices made: [detail](detail.md).
+has Total rows and a Total column, and "–" marks an empty cell. "Cumulative" turns every series into a running total
+along the x axis. Choices made: [detail](detail.md).
 
 Charts to add next, with a spec for each: [catalogue](catalogue.md).

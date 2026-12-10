@@ -143,7 +143,7 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
       left: 0,
       top: 0,
       textStyle: { fontSize: 15, fontWeight: 600, color: "#1f1f1e" },
-      subtext: [scale.label, versionNote, baseline ? `Dashed: baseline (${baseline})` : ""].filter(Boolean).join(" · "),
+      subtext: [scale.label, data.cumulative ? "cumulative" : "", versionNote, baseline ? `Dashed: baseline (${baseline})` : ""].filter(Boolean).join(" · "),
       subtextStyle: { color: "#73726c" },
     },
     legend: single

@@ -39,3 +39,11 @@ Choices made where an issue left room for more than one reading. Each is listed 
 - **CSV** ends with one Total row (each series across the categories), as the issue asks; the totals across series
   per category stay in the numbers table only, so the CSV columns remain one per series.
 - Totals are shown for stacked bars only, not stacked area or lines.
+
+## Cumulative (#5)
+
+- `cumulative` is optional in the chart spec and left out when off, so charts saved before it open unchanged.
+- A running total carries forward over an empty year (FY2029 empty after FY2028 shows the FY2028 running total);
+  years before a series' first value stay empty.
+- With cumulative on, the Total column and the CSV Total row show each series' last running total (its total over the
+  whole range), not the sum of the running totals. Bar labels still show each stack's height.

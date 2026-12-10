@@ -18,14 +18,19 @@ export interface Totals {
   byCategory: { version: string | null; values: (string | null)[]; total: string | null }[];
 }
 
+/**
+ * Totals of chart data. When the series are running totals (cumulative), a total along the categories is the last
+ * running total, not the sum of them.
+ */
 export function totals(data: ChartData): Totals {
   const versions = [...new Set(data.series.map((s) => s.version ?? null))];
+  const along = (values: (string | null)[]) => (data.cumulative ? ([...values].reverse().find((v) => v !== null) ?? null) : sum(values));
   return {
-    bySeries: data.series.map((s) => sum(s.values)),
+    bySeries: data.series.map((s) => along(s.values)),
     byCategory: versions.map((version) => {
       const part = data.series.filter((s) => (s.version ?? null) === version);
       const values = data.categories.map((_, i) => sum(part.map((s) => s.values[i])));
-      return { version, values, total: sum(values) };
+      return { version, values, total: along(values) };
     }),
   };
 }

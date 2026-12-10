@@ -22,6 +22,8 @@ export const ChartSpec = z.object({
   type: z.enum(["bar", "stacked", "line", "area"]).default("stacked"),
   /** A second version to compare against: drawn dashed in each series' colour and left out of the legend. */
   baseline: z.string().optional(),
+  /** Show each series as a running total along the x axis, in x order. Off when left out. */
+  cumulative: z.boolean().optional(),
 });
 export type ChartSpec = z.infer<typeof ChartSpec>;
 
@@ -50,4 +52,6 @@ export interface ChartData {
   domain?: { groups: string[]; versions: string[] };
   /** The unit of the values drawn (raw, e.g. "NZD000", "passengers", "$ per passenger"); null when unknown. */
   unit?: string | null;
+  /** True when every series is a running total along the categories. */
+  cumulative?: boolean;
 }
