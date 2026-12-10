@@ -20,3 +20,5 @@ Issues logged: <links>
 | [Form](form.md) | Is it clear and pleasant to use and to read? |
 | [Accuracy](accuracy.md) | Are the numbers right, and the same every time? |
 | [Security](security.md) | Can data leak, or the product be misused? |
+
+Reviewer agents (one per protocol) raise improvement issues automatically: see [reviewers.md](reviewers.md).

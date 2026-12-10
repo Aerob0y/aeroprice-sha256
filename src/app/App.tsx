@@ -41,10 +41,10 @@ export function App() {
     setSelected(null);
   };
 
-  // One tab per result: inputs first, then allocation and charges.
+  // One tab per result: inputs first, then the calculation in the order it flows.
   const resultTabs = Object.keys(result?.results ?? {})
     .filter((n) => n !== "timegrid")
-    .sort((a, b) => Number(!a.startsWith("input:")) - Number(!b.startsWith("input:")) || (a < b ? -1 : 1));
+    .sort((a, b) => flowRank(a) - flowRank(b) || (a < b ? -1 : 1));
 
   return (
     <div className="app">
@@ -100,7 +100,15 @@ export function App() {
 }
 
 const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices"];
+function flowRank(node: string): number {
+  if (node.startsWith("input:")) return -1;
+  const i = FLOW.indexOf(node);
+  return i === -1 ? FLOW.length : i;
+}
+const TITLES: Record<string, string> = { asset_roll: "Asset roll-forward", "allocated:asset_roll": "Assets allocated", periods: "Pricing periods", prices: "Prices and revenue" };
 function nodeTitle(node: string): string {
+  if (TITLES[node]) return TITLES[node];
   if (node.startsWith("input:")) return title(node.slice(6));
   if (node.startsWith("allocated:")) return `${title(node.slice(10))} allocated`;
   return title(node);
@@ -171,12 +179,26 @@ function SettingsTab(props: { state: AppState; apply: (e: Edit) => void }) {
       <input type="number" min={min} max={max} value={Number(s[key] ?? "")} onChange={(e) => e.target.value && props.apply({ kind: "setSetting", key, value: Number(e.target.value) })} />
     </label>
   );
+  const pick = (key: string, label: string, options: [string, string][]) => (
+    <label key={key}>
+      {label}
+      <select value={String(s[key] ?? "")} onChange={(e) => props.apply({ kind: "setSetting", key, value: e.target.value })}>
+        {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+    </label>
+  );
   return (
     <section className="panel settings">
       <h2>Settings</h2>
       {num("yearEndMonth", "Financial year ends in month (1 to 12)", 1, 12)}
       {num("firstFY", "First financial year", 1990, 2100)}
       {num("lastFY", "Last financial year", 1990, 2100)}
+      <label>
+        Pricing periods (e.g. PSE4: FY2028-FY2032; PSE5: FY2033-FY2037)
+        <input type="text" defaultValue={String(s.pricingPeriods ?? "")} onBlur={(e) => props.apply({ kind: "setSetting", key: "pricingPeriods", value: e.target.value })} />
+      </label>
+      {pick("cashFlowTiming", "Cash flows arrive", [["mid-year", "Mid-year"], ["end-year", "End of year"]])}
+      {pick("priceEscalation", "Prices move each year by", [["CPI", "CPI"], ["Flat", "Flat (no change)"]])}
     </section>
   );
 }
