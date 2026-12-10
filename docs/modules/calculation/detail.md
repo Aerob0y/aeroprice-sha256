@@ -76,3 +76,27 @@ can be compared side by side: a child version holds only its tilt rows and inher
 A dated row applies to that financial year's step (the first year of a period has no step, so its tilt is unused);
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
+
+## Asset roll-forward
+
+Each asset line rolls forward one year at a time: opening + additions + revaluation - depreciation - disposals =
+closing, and next year's opening is this year's closing. Nothing is computed in closed form from the base year, so
+revaluation and depreciation cannot drift apart (CALC-AST-006 checks this on every Southlake version).
+
+**First-year depreciation.** The `firstYearDepreciation` setting picks when capex starts depreciating:
+
+| Value | Commissioning year | Later years | Last year |
+| --- | --- | --- | --- |
+| `next-year` (default) | none | value / remaining life | the rest |
+| `half-year` | value x 0.5 / life | value / remaining life (life - 0.5, then one less a year) | the last half year |
+| `full-year` | value / life | value / remaining life | the rest |
+
+Value is opening + revaluation, plus the additions in the commissioning year when that year is depreciated. Under
+`half-year` an asset with a 4-year life is depreciated over five financial years (half, four full, ... , half), and
+the year whose remaining life is at most the years depreciated takes the whole value, so every convention ends at
+exactly zero. The setting is global, not per version: it is an accounting convention, not a pricing option.
+Existing assets are already part way through their lives and are not affected.
+
+Choice made: aeroprice has only straight-line and no-depreciation methods. For diminishing value the reference
+convention is rate / 2 in the commissioning year and then the full rate; that applies when a diminishing-value
+method is added.

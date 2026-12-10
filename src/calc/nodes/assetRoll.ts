@@ -6,10 +6,14 @@
  * Lines are the existing assets (the `assets` dataset, values at the start of
  * the first model year) and the capital plan (`capex`, one line per project,
  * asset class, pool and commissioning year). Rules:
- *   - Capex is added to the closing value of the year it is commissioned in;
- *     depreciation starts the year after, over the asset class life.
+ *   - Capex is added to the closing value of the year it is commissioned in.
+ *     Setting `firstYearDepreciation` picks when depreciation starts: "next-year"
+ *     (the year after commissioning, the default), "half-year" (half a year in
+ *     the commissioning year) or "full-year" (a full year in the commissioning year).
  *   - Revalued classes are indexed by that year's CPI on the opening value.
- *   - Straight line: (opening + revaluation) / remaining life at the start of the year.
+ *   - Straight line: value x (years depreciated this year) / remaining life at the
+ *     start of the year, where value = opening + revaluation (+ additions in the
+ *     commissioning year when it is depreciated); the last year takes what is left.
  *     Method "None" or no life: not depreciated.
  *   - An asset with a disposal date leaves at the end of that year at its
  *     remaining value (shown as Disposals).
@@ -18,12 +22,18 @@ import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
 import { Decimal } from "../decimal.js";
 import { parameterLookup } from "../parameters.js";
-import { intSetting } from "../settings.js";
+import { intSetting, stringSetting } from "../settings.js";
 import { financialYearOf, fyLabel } from "../time.js";
 import { inputNodeId } from "./inputs.js";
 
 export const ASSET_ROLL = "asset_roll";
 const ZERO = new Decimal(0);
+const HALF = new Decimal("0.5");
+const ONE = new Decimal(1);
+
+/** Values of the `firstYearDepreciation` setting. */
+export const FIRST_YEAR_CONVENTIONS = ["next-year", "half-year", "full-year"] as const;
+export type FirstYearConvention = (typeof FIRST_YEAR_CONVENTIONS)[number];
 
 interface Line {
   version: string | null;
@@ -35,7 +45,10 @@ interface Line {
   opening: Decimal;
   /** Remaining life at the start of `lifeFrom`; null = not depreciated. */
   life: number | null;
+  /** First financial year depreciated. */
   lifeFrom: number;
+  /** Years depreciated in `lifeFrom` (0.5 under the half-year convention, else 1). */
+  firstFraction: Decimal;
   addedIn: number | null;
   added: Decimal;
   disposedIn: number | null;
@@ -46,16 +59,20 @@ const dec = (v: unknown) => (v === null || v === undefined || v === "" ? ZERO : 
 
 export const assetRollNode: CalcNode = {
   id: ASSET_ROLL,
-  version: 1,
+  version: 2,
   reads: {
     datasets: [],
-    settings: ["firstFY", "lastFY", "yearEndMonth"],
+    settings: ["firstFY", "lastFY", "yearEndMonth", "firstYearDepreciation"],
     nodes: [inputNodeId("assets"), inputNodeId("asset_classes"), inputNodeId("capex"), inputNodeId("parameters")],
   },
   run({ settings, nodes }) {
     const first = intSetting(settings, "firstFY");
     const last = intSetting(settings, "lastFY");
     const yem = intSetting(settings, "yearEndMonth");
+    const convention = stringSetting(settings, "firstYearDepreciation") as FirstYearConvention;
+    if (!FIRST_YEAR_CONVENTIONS.includes(convention)) {
+      throw new Error(`Setting firstYearDepreciation must be one of ${FIRST_YEAR_CONVENTIONS.join(", ")}, got ${convention}`);
+    }
     const params = parameterLookup(nodes[inputNodeId("parameters")]!);
     const classes = new Map<string, { life: number | null; depreciates: boolean; revalued: boolean }>();
     for (const c of nodes[inputNodeId("asset_classes")]!.rows) {
@@ -88,6 +105,7 @@ export const assetRollNode: CalcNode = {
         opening: dec(a["Opening book value"]),
         life: c.depreciates && remaining !== null && remaining !== undefined ? Number(remaining) : null,
         lifeFrom: first,
+        firstFraction: ONE,
         addedIn: null,
         added: ZERO,
         disposedIn: fyOf(a["Disposal date"]),
@@ -114,7 +132,8 @@ export const assetRollNode: CalcNode = {
         pool: r.Pool === null || r.Pool === undefined ? null : String(r.Pool),
         opening: ZERO,
         life: c.depreciates ? c.life : null,
-        lifeFrom: when + 1,
+        lifeFrom: convention === "next-year" ? when + 1 : when,
+        firstFraction: convention === "half-year" ? HALF : ONE,
         addedIn: when,
         added: ZERO,
         disposedIn: null,
@@ -129,14 +148,18 @@ export const assetRollNode: CalcNode = {
       const mine = [...lines, ...[...capex.values()].filter((l) => l.version === version)];
       for (const l of mine) {
         let opening = l.opening;
+        // Remaining life at the start of the year being rolled.
+        let remaining = l.life === null ? null : new Decimal(l.life);
         for (let fy = first; fy <= last; fy++) {
           if (l.disposedIn !== null && fy > l.disposedIn) break;
           const additions = fy === l.addedIn ? l.added : ZERO;
           const revaluation = l.revalued && !opening.isZero() ? opening.times(params.need(version, fyLabel(fy), "CPI")) : ZERO;
           let depreciation = ZERO;
-          if (l.life !== null && fy >= l.lifeFrom) {
-            const remaining = l.life - (fy - l.lifeFrom);
-            if (remaining >= 1) depreciation = opening.plus(revaluation).dividedBy(remaining);
+          if (remaining !== null && fy >= l.lifeFrom) {
+            const years = fy === l.lifeFrom ? l.firstFraction : ONE;
+            const value = opening.plus(revaluation).plus(fy === l.addedIn ? additions : ZERO);
+            if (remaining.gt(ZERO)) depreciation = years.gte(remaining) ? value : years.equals(ONE) ? value.dividedBy(remaining) : value.times(years).dividedBy(remaining);
+            remaining = remaining.minus(years);
           }
           let closing = opening.plus(additions).plus(revaluation).minus(depreciation);
           const disposals = fy === l.disposedIn ? closing : ZERO;

@@ -9,5 +9,6 @@
   "parameterVersion": "Base",
   "pricingPeriods": "PSE4: FY2028-FY2032",
   "cashFlowTiming": "mid-year",
-  "priceEscalation": "CPI"
+  "priceEscalation": "CPI",
+  "firstYearDepreciation": "next-year"
 }

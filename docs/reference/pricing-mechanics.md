@@ -519,7 +519,8 @@ weights and assembled published charges are not built.
 - **First-year depreciation**: half a year in the commissioning year (one model, after an adviser's review) vs a full
   year (the other, inconsistent with mid-year capex). For diminishing value, half-year is `rate·A/2` then DV, not
   `1 − (1−rate)^0.5`. aeroprice: capex depreciates from the year after commissioning (CALC-AST-002), which is a third
-  convention; make it a setting.
+  convention; the `firstYearDepreciation` setting now offers all three (CALC-AST-005), and CALC-AST-006 checks
+  continuity.
 - **Vintage-specific rules**: depreciation rule joined on (asset type, book, commissioning year), so lives can change
   for new vintages without touching existing assets.
 - **Commissioning, not spend**: capex enters when commissioned (by half-year in one model); WIP enters on
