@@ -1,0 +1,6 @@
+# Keep LF line endings in every checkout, Windows included, so that CSV inputs and golden
+# results hash the same on every machine whatever core.autocrlf is set to.
+* text=auto eol=lf
+*.xlsx binary
+*.png binary
+*.aero binary
