@@ -2,14 +2,15 @@
 
 ## The model state
 
-Everything the model knows is in one `ModelState`: the datasets (as Tables) and the settings. A change from the
+Everything the model knows is in one `ModelState`: the datasets (as Tables, each with its hierarchies) and the
+settings. Versions are data too: a `versions` dataset says which version inherits from which. A change from the
 user produces a new model state; nothing else changes the model. Calculation reads the model state and never
 writes to it.
 
 ## Tables
 
 Every dataset and every result is a long table: one row per combination of dimensions, with fact columns. Columns
-carry a role (date, dimension, fact), a type (string, integer, decimal, date) and, for facts, a unit. Decimals are
+carry a role (date, dimension, attribute, fact), a type (string, integer, decimal, date) and, for facts, a unit. Decimals are
 held as text such as `"0.5"` so no precision is lost between modules.
 
 ## Why results never vary

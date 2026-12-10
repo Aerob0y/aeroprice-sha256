@@ -2,9 +2,9 @@
 
 | Step | What | State |
 | --- | --- | --- |
-| 1 | Skeleton: contracts, engine core, two starter nodes, golden tests, docs and protocols | In review |
-| 2 | Southlake Regional generator and downloadable templates (CSV, xlsx) | Next |
-| 3 | Inputs module: upload, column marking, hierarchies, validation | |
+| 1 | Skeleton: contracts, engine core, two starter nodes, golden tests, docs and protocols | Done (main) |
+| 2 | Southlake Regional dummy data with hierarchies and versions; CSV reader, column marking; xlsx templates | In review |
+| 3 | Inputs module: xlsx reading, suggested marking, upload screen | Next |
 | 4 | Calculation nodes: time grid to building blocks | |
 | 5 | Price path, tilt switches, confirmation, scenario comparison | |
 | 6 | ComCom view and IRR proof | |
@@ -13,4 +13,4 @@
 | 9 | Licence server, free tier, trial week | |
 | 10 | First full run of the four protocols; independent check against the existing engines | |
 
-Open decisions (from the product plan): engine language (TypeScript assumed), version 1 scope, a small licence server.
+Decided: TypeScript. Open: version 1 scope, a small licence server.

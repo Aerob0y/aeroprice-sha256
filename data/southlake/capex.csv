@@ -1,0 +1,26 @@
+Version,Date,Programme,Project,Component,Asset class,Pool,Amount,Commissioning date
+Base,2026-07-01,Terminal,Expansion stage 1,Building,Buildings,Terminal,6000,2029-06-30
+Base,2026-07-01,Terminal,Expansion stage 1,Services,Plant,Terminal,2500,2029-06-30
+Base,2027-07-01,Terminal,Expansion stage 1,Building,Buildings,Terminal,14000,2029-06-30
+Base,2027-07-01,Terminal,Expansion stage 1,Services,Plant,Terminal,6000,2029-06-30
+Base,2027-07-01,Terminal,Expansion stage 1,Fitout,Fitout,Terminal,1500,2029-06-30
+Base,2028-07-01,Terminal,Expansion stage 1,Building,Buildings,Terminal,9000,2029-06-30
+Base,2028-07-01,Terminal,Expansion stage 1,Services,Plant,Terminal,4000,2029-06-30
+Base,2028-07-01,Terminal,Expansion stage 1,Fitout,Fitout,Terminal,5500,2029-06-30
+Base,2028-07-01,Terminal,Expansion stage 1,Fitout credit,Fitout,Terminal,-500,2029-06-30
+Base,2029-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,12000,2031-06-30
+Base,2030-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,10000,2031-06-30
+Base,2030-07-01,Terminal,Expansion stage 2,Fitout,Fitout,Terminal,4000,2031-06-30
+Base,2027-07-01,Airfield,Runway reseal,,Pavement,Airfield,7500,2028-06-30
+Base,2028-07-01,Airfield,Apron extension,Pavement,Pavement,Airfield,5200,2029-06-30
+Base,2028-07-01,Airfield,Apron extension,Lighting,Lighting,Airfield,800,2029-06-30
+Base,2027-07-01,Land,Land purchase,,Land,Airfield,3000,2028-06-30
+Base,2029-07-01,Commercial,Hotel site servicing,,Pavement,Commercial,2500,2030-06-30
+Board,2029-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,13500,2031-06-30
+Board,2030-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,11000,2031-06-30
+Board,2030-07-01,Terminal,Expansion stage 2,Fitout,Fitout,Terminal,4500,2031-06-30
+Washup,2029-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,0,2032-06-30
+Washup,2030-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,13500,2032-06-30
+Washup,2030-07-01,Terminal,Expansion stage 2,Fitout,Fitout,Terminal,0,2032-06-30
+Washup,2031-07-01,Terminal,Expansion stage 2,Building,Buildings,Terminal,11000,2032-06-30
+Washup,2031-07-01,Terminal,Expansion stage 2,Fitout,Fitout,Terminal,4500,2032-06-30

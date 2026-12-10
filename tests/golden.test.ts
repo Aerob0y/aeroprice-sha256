@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { allNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
-import { southlakeState } from "../src/fixtures/southlake.js";
+import { southlakeState } from "./southlake.js";
 
 const FILE = new URL("./golden/southlake.json", import.meta.url);
 

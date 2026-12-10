@@ -1,0 +1,20 @@
+Version,Date,Pool,Till,Share
+Base,2025-07-01,Terminal,Aero terminal,0.82
+Base,2025-07-01,Terminal,Commercial,0.18
+Base,2026-07-01,Terminal,Aero terminal,0.82
+Base,2026-07-01,Terminal,Commercial,0.18
+Base,2027-07-01,Terminal,Aero terminal,0.82
+Base,2027-07-01,Terminal,Commercial,0.18
+Base,2028-07-01,Terminal,Aero terminal,0.82
+Base,2028-07-01,Terminal,Commercial,0.18
+Base,2029-07-01,Terminal,Aero terminal,0.78
+Base,2029-07-01,Terminal,Commercial,0.22
+Base,2030-07-01,Terminal,Aero terminal,0.78
+Base,2030-07-01,Terminal,Commercial,0.22
+Base,2031-07-01,Terminal,Aero terminal,0.78
+Base,2031-07-01,Terminal,Commercial,0.22
+Base,,Airfield,Aero airfield,1.00
+Base,,Common,Aero airfield,0.25
+Base,,Common,Aero terminal,0.35
+Base,,Common,Commercial,0.40
+Base,,Commercial,Commercial,1.00

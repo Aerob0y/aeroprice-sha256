@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
-import { southlakeState } from "../src/fixtures/southlake.js";
+import { southlakeState } from "./southlake.js";
 
 describe("engine recalculation", () => {
   it("runs every node the first time (covers ENG-004)", () => {
@@ -23,7 +23,7 @@ describe("engine recalculation", () => {
     const engine = new Engine(allNodes);
     const state = southlakeState();
     engine.run(state);
-    const changed = { ...state, settings: { ...state.settings, trafficVersion: "Other" } };
+    const changed = { ...state, settings: { ...state.settings, trafficVersion: "High pax" } };
     const report = engine.run(changed);
     expect(report.ran).toEqual(["volumes"]);
     expect(report.reused).toEqual(["timegrid"]);

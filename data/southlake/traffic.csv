@@ -1,0 +1,63 @@
+Version,Date,Airline,Market,Aircraft,Passengers,Movements,MCTOW
+Actuals,2025-07-01,Airline A,Domestic,Jet,96050,750,59250
+Actuals,2025-08-01,Airline A,Domestic,Jet,91800,717,56643
+Actuals,2025-09-01,Airline A,Domestic,Jet,79050,618,48822
+Actuals,2025-10-01,Airline A,Domestic,Jet,73950,578,45662
+Actuals,2025-11-01,Airline A,Domestic,Jet,72250,564,44556
+Actuals,2025-12-01,Airline A,Domestic,Jet,73950,578,45662
+Actuals,2026-01-01,Airline A,Domestic,Jet,79050,618,48822
+Actuals,2026-02-01,Airline A,Domestic,Jet,85000,664,52456
+Actuals,2026-03-01,Airline A,Domestic,Jet,91800,717,56643
+Actuals,2026-04-01,Airline A,Domestic,Jet,96050,750,59250
+Actuals,2026-05-01,Airline A,Domestic,Jet,97750,764,60356
+Actuals,2026-06-01,Airline A,Domestic,Jet,83300,651,51429
+Actuals,2025-07-01,Airline A,Domestic,Turboprop,158000,2821,64883
+Actuals,2025-07-01,Airline A,International,Jet,404000,2886,227994
+Actuals,2025-07-01,Airline B,Domestic,Jet,583000,4485,354315
+Actuals,2025-07-01,Airline B,International,Jet,534000,3761,297119
+Base,2026-07-01,Airline A,Domestic,Jet,1050600,8208,648432
+Base,2027-07-01,Airline A,Domestic,Jet,1082118,8454,667866
+Base,2028-07-01,Airline A,Domestic,Jet,1114582,8708,687932
+Base,2029-07-01,Airline A,Domestic,Jet,1148019,8969,708551
+Base,2030-07-01,Airline A,Domestic,Jet,1182460,9238,729802
+Base,2031-07-01,Airline A,Domestic,Jet,1217933,9515,751685
+Base,2026-07-01,Airline A,Domestic,Turboprop,159580,2850,65550
+Base,2027-07-01,Airline A,Domestic,Turboprop,161176,2878,66194
+Base,2028-07-01,Airline A,Domestic,Turboprop,162788,2907,66861
+Base,2029-07-01,Airline A,Domestic,Turboprop,164415,2936,67528
+Base,2030-07-01,Airline A,Domestic,Turboprop,0,0,0
+Base,2031-07-01,Airline A,Domestic,Turboprop,167720,2995,68885
+Base,2026-07-01,Airline A,International,Jet,420160,3001,237079
+Base,2027-07-01,Airline A,International,Jet,436966,3121,246559
+Base,2028-07-01,Airline A,International,Jet,454445,3246,256434
+Base,2029-07-01,Airline A,International,Jet,472623,3376,266704
+Base,2030-07-01,Airline A,International,Jet,491528,3511,277369
+Base,2031-07-01,Airline A,International,Jet,511189,3651,288429
+Base,2026-07-01,Airline B,Domestic,Jet,600490,4619,364901
+Base,2027-07-01,Airline B,Domestic,Jet,618505,4758,375882
+Base,2028-07-01,Airline B,Domestic,Jet,637060,4900,387100
+Base,2029-07-01,Airline B,Domestic,Jet,656172,5047,398713
+Base,2030-07-01,Airline B,Domestic,Jet,675857,5199,410721
+Base,2031-07-01,Airline B,Domestic,Jet,696132,5355,423045
+Base,2026-07-01,Airline B,International,Jet,550020,3873,305967
+Base,2027-07-01,Airline B,International,Jet,566521,3990,315210
+Base,2028-07-01,Airline B,International,Jet,583516,4109,324611
+Base,2029-07-01,Airline B,International,Jet,601022,4233,334407
+Base,2030-07-01,Airline B,International,Jet,619052,4360,344440
+Base,2031-07-01,Airline B,International,Jet,637624,4490,354710
+Base,2028-07-01,Airline C,International,Jet,120000,800,63200
+Base,2029-07-01,Airline C,International,Jet,126000,840,66360
+Base,2030-07-01,Airline C,International,Jet,132300,882,69678
+Base,2031-07-01,Airline C,International,Jet,138915,926,73154
+High pax,2026-07-01,Airline A,Domestic,Jet,1071000,8367,660993
+High pax,2027-07-01,Airline A,Domestic,Jet,1124550,8786,694094
+High pax,2028-07-01,Airline A,Domestic,Jet,1180778,9225,728775
+High pax,2029-07-01,Airline A,Domestic,Jet,1239816,9686,765194
+High pax,2030-07-01,Airline A,Domestic,Jet,1301807,10170,803430
+High pax,2031-07-01,Airline A,Domestic,Jet,1366898,10679,843641
+High pax,2026-07-01,Airline B,Domestic,Jet,612150,4709,372011
+High pax,2027-07-01,Airline B,Domestic,Jet,642758,4944,390576
+High pax,2028-07-01,Airline B,Domestic,Jet,674895,5192,410168
+High pax,2029-07-01,Airline B,Domestic,Jet,708640,5451,430629
+High pax,2030-07-01,Airline B,Domestic,Jet,744072,5724,452196
+High pax,2031-07-01,Airline B,Domestic,Jet,781276,6010,474790

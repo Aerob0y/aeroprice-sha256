@@ -12,4 +12,4 @@ flowchart LR
 | Node | Reads | Gives out | Built |
 | --- | --- | --- | --- |
 | `timegrid` | settings `firstFY`, `lastFY`, `yearEndMonth` | One row per financial year: year end, mid-year discount timing | Step 1 |
-| `volumes` | dataset `traffic`; settings `trafficVersion`, `yearEndMonth`; node `timegrid` | Passengers by financial year and unit | Step 1 |
+| `volumes` | datasets `traffic`, `versions`; settings `trafficVersion`, `yearEndMonth`; node `timegrid` | Passengers, movements and MCTOW by financial year, market and aircraft | Step 2 |
