@@ -1,7 +1,8 @@
 /** Asset roll-forward options: first-year depreciation, roll-forward continuity, revaluation by pool, charge profiles. */
 import { describe, expect, it } from "vitest";
 import { Decimal } from "../src/calc/decimal.js";
-import { ASSET_ROLL, assetRollNode } from "../src/calc/nodes/assetRoll.js";
+import { ASSET_ROLL, assetRollNode, revaluationApplies } from "../src/calc/nodes/assetRoll.js";
+import { parameterLookup } from "../src/calc/parameters.js";
 import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { modelNodes } from "../src/calc/registry.js";
 import type { SettingValue } from "../src/contracts/state.js";
@@ -109,5 +110,61 @@ describe("roll-forward continuity on Southlake", () => {
         }
       }
     }
+  });
+});
+
+describe("revaluation by pool", () => {
+  const land = (id: string, pool: string): Row => ({ "Asset ID": id, "Class group": "Land", "Asset class": "Land", Pool: pool, "Opening book value": "1000", "Remaining life years": null, "Disposal date": null });
+  const reval = (rows: Table["rows"], asset: string) => rows.filter((r) => r.Asset === asset).map((r) => r.Revaluation);
+
+  it("revalues a pool only where its Revalue parameter (or the all-pool one) is not 0, by version and year (covers CALC-AST-007)", () => {
+    const p = parameterLookup(params([
+      { Version: "Base", FY: "All years", Parameter: "Revalue: Dev", Value: "0" },
+      { Version: "Base", FY: "FY2030", Parameter: "Revalue: Dev", Value: "1" },
+      { Version: "Base", FY: "FY2031", Parameter: "Revalue", Value: "0" },
+      { Version: "Base", FY: "FY2032", Parameter: "Revalue: Odd", Value: "0.5" },
+    ]));
+    expect(revaluationApplies(p, "Base", "FY2029", "Dev")).toBe(false);
+    expect(revaluationApplies(p, "Base", "FY2030", "Dev")).toBe(true);
+    expect(revaluationApplies(p, "Base", "FY2029", "Airfield")).toBe(true);
+    expect(revaluationApplies(p, "Base", "FY2031", "Airfield")).toBe(false);
+    expect(revaluationApplies(p, "Base", "FY2031", null)).toBe(false);
+    expect(() => revaluationApplies(p, "Base", "FY2032", "Odd")).toThrow(/Revalue: Odd for Base, FY2032 must be 1 \(revalue\) or 0/);
+
+    const rows = roll({ assets: [land("L1", "Airfield"), land("L2", "Dev")], params: params([{ Version: "Base", FY: "All years", Parameter: "Revalue: Dev", Value: "0" }]) });
+    expect(reval(rows, "L1")).toEqual(["20", "20.4", "20.808", "21.22416", "21.6486432", "22.081616064", "22.52324838528"]);
+    expect(reval(rows, "L2").every((v) => v === "0")).toBe(true);
+    expect(rows.filter((r) => r.Asset === "L2").every((r) => r.Closing === "1000")).toBe(true);
+  });
+
+  it("switches a Southlake pool off while the others still revalue", () => {
+    const state = southlakeState();
+    const wacc = state.datasets.parameters!.rows.find((r) => r.Version === "Base" && r.Parameter === "WACC")!;
+    state.datasets.parameters!.rows.push({ ...wacc, Parameter: "Revalue: Commercial", Value: "0" });
+    const engine = new Engine(modelNodes(state.datasets));
+    expect(engine.run(state).errors).toEqual({});
+    const rows = engine.result(ASSET_ROLL).rows.filter((r) => r.Version === "Base");
+    const byPool = (pool: string) => sum(rows.filter((r) => r.Pool === pool), "Revaluation");
+    expect(byPool("Commercial").isZero()).toBe(true);
+    expect(byPool("Airfield").gt(0)).toBe(true);
+  });
+});
+
+describe("CPI across the horizon", () => {
+  it("stops with an error naming the version and year when CPI is missing for a model year, instead of using 0 (covers CALC-AST-008)", () => {
+    const land: Row = { "Asset ID": "L1", "Class group": "Land", "Asset class": "Land", Pool: "Airfield", "Opening book value": "1000", "Remaining life years": null, "Disposal date": null };
+    const gap = table("p", [{ Version: "Base", FY: "All years", Parameter: "WACC", Value: "0.08" }, ...cpi(2028, 2034).filter((r) => r.FY !== "FY2034")], ["Value"]);
+    expect(() => roll({ assets: [land], params: gap })).toThrow(/no CPI for Base, FY2034/);
+    // A line that starts later (zero opening before) does not hide the gap either.
+    const late = table("p", [{ Version: "Base", FY: "All years", Parameter: "WACC", Value: "0.08" }, ...cpi(2028, 2034).filter((r) => r.FY !== "FY2028")], ["Value"]);
+    expect(() => roll({ capex: [capexRow("Land buy", "Land", "500", "2030-06-30", "Airfield", "Land")], params: late })).toThrow(/no CPI for Base, FY2028/);
+    // With no revalued line, CPI is not needed by the roll-forward.
+    expect(() => roll({ capex: [capexRow("Overlay", "Runway", "400", "2028-06-30")], params: late })).not.toThrow();
+
+    const state = southlakeState();
+    const p = state.datasets.parameters!;
+    p.rows = p.rows.filter((r) => !(r.Parameter === "CPI" && String(r.Date).startsWith("2031")));
+    const engine = new Engine(modelNodes(state.datasets));
+    expect(engine.run(state).errors[ASSET_ROLL]).toMatch(/no CPI for Base, FY2032/);
   });
 });

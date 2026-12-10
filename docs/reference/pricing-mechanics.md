@@ -201,8 +201,9 @@ deducted from the revenue requirement.
 - Revaluation interacting with a closed-form (non-recursive) depreciation projection breaks the roll-forward
   (section 15).
 
-**aeroprice today.** CALC-AST-003: classes marked Revalued revalue by CPI × opening value. No per-till/allocation
-on/off flag yet.
+**aeroprice today.** CALC-AST-003: classes marked Revalued revalue by CPI × opening value. CALC-AST-007 switches it
+on or off by pool, version and year (`Revalue: <pool>` parameters); CALC-AST-008 makes a CPI gap in any model year an
+error.
 
 ---
 

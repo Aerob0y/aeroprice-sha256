@@ -10,7 +10,10 @@
  *     Setting `firstYearDepreciation` picks when depreciation starts: "next-year"
  *     (the year after commissioning, the default), "half-year" (half a year in
  *     the commissioning year) or "full-year" (a full year in the commissioning year).
- *   - Revalued classes are indexed by that year's CPI on the opening value.
+ *   - Revalued classes are indexed by that year's CPI on the opening value, where
+ *     revaluation applies to the line's pool that year (parameters "Revalue: <pool>",
+ *     then "Revalue", then 1; 0 switches it off). Every priced version with a
+ *     revalued line needs CPI for every model year: a gap is an error, never 0.
  *   - Straight line: value x (years depreciated this year) / remaining life at the
  *     start of the year, where value = opening + revaluation (+ additions in the
  *     commissioning year when it is depreciated); the last year takes what is left.
@@ -21,7 +24,7 @@
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
 import { Decimal } from "../decimal.js";
-import { parameterLookup } from "../parameters.js";
+import { parameterLookup, type Parameters } from "../parameters.js";
 import { intSetting, stringSetting } from "../settings.js";
 import { financialYearOf, fyLabel } from "../time.js";
 import { inputNodeId } from "./inputs.js";
@@ -55,11 +58,23 @@ interface Line {
   revalued: boolean;
 }
 
+/**
+ * Whether revaluation applies to a pool in a version and year (spec CALC-AST-007): parameter
+ * "Revalue: <pool>", otherwise "Revalue", otherwise yes. The value must be 1 (on) or 0 (off).
+ */
+export function revaluationApplies(params: Parameters, version: string, fy: string, pool: string | null): boolean {
+  const name = pool !== null && params.get(version, fy, `Revalue: ${pool}`) !== undefined ? `Revalue: ${pool}` : "Revalue";
+  const v = params.get(version, fy, name);
+  if (v === undefined || v.equals(1)) return true;
+  if (v.isZero()) return false;
+  throw new Error(`parameters: ${name} for ${version}, ${fy} must be 1 (revalue) or 0 (do not revalue), got ${v.toString()}`);
+}
+
 const dec = (v: unknown) => (v === null || v === undefined || v === "" ? ZERO : new Decimal(String(v)));
 
 export const assetRollNode: CalcNode = {
   id: ASSET_ROLL,
-  version: 2,
+  version: 3,
   reads: {
     datasets: [],
     settings: ["firstFY", "lastFY", "yearEndMonth", "firstYearDepreciation"],
@@ -146,6 +161,8 @@ export const assetRollNode: CalcNode = {
     const rows: Table["rows"] = [];
     for (const version of params.versions) {
       const mine = [...lines, ...[...capex.values()].filter((l) => l.version === version)];
+      if (mine.some((l) => l.revalued)) for (let fy = first; fy <= last; fy++) params.need(version, fyLabel(fy), "CPI");
+      const revalues = (pool: string | null, fy: number) => revaluationApplies(params, version, fyLabel(fy), pool);
       for (const l of mine) {
         let opening = l.opening;
         // Remaining life at the start of the year being rolled.
@@ -153,7 +170,7 @@ export const assetRollNode: CalcNode = {
         for (let fy = first; fy <= last; fy++) {
           if (l.disposedIn !== null && fy > l.disposedIn) break;
           const additions = fy === l.addedIn ? l.added : ZERO;
-          const revaluation = l.revalued && !opening.isZero() ? opening.times(params.need(version, fyLabel(fy), "CPI")) : ZERO;
+          const revaluation = l.revalued && !opening.isZero() && revalues(l.pool, fy) ? opening.times(params.need(version, fyLabel(fy), "CPI")) : ZERO;
           let depreciation = ZERO;
           if (remaining !== null && fy >= l.lifeFrom) {
             const years = fy === l.lifeFrom ? l.firstFraction : ONE;

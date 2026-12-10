@@ -100,3 +100,19 @@ Existing assets are already part way through their lives and are not affected.
 Choice made: aeroprice has only straight-line and no-depreciation methods. For diminishing value the reference
 convention is rate / 2 in the commissioning year and then the full rate; that applies when a diminishing-value
 method is added.
+
+**Revaluation by pool.** A class marked Revalued is indexed by CPI on the opening value. Parameter rows switch this
+off (or back on) by pool, version and year, in the same way as price tilts:
+
+- `Revalue: <pool>`, for example `Revalue: Commercial` = 0, stops revaluation for lines that start in that pool;
+- `Revalue` = 0 stops it for every pool that has no row of its own;
+- no row means 1 (revalue); a dated row applies to that year only and wins over an undated one.
+
+So a child version can run development-charge assets on an unindexed RAB by holding one row. CPI must be given for
+every model year of a version that has revalued lines; a missing year stops the run with an error instead of
+quietly giving no revaluation.
+
+Choice made: the switch is by **pool**, the Pool attribute each asset and capex line starts in, not by end point.
+The roll-forward runs per line before allocation, and an end point usually receives parts of several pools, so a
+per-end-point switch would need revaluation to move after allocation. Pools are where development-charge assets
+would be kept apart, so a pool switch covers the example in the issue.
