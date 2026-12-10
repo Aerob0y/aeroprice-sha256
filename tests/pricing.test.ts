@@ -41,7 +41,8 @@ describe("parameters", () => {
 });
 
 describe("periods", () => {
-  const run = (pricingPeriods: string, cashFlowTiming = "mid-year") => periodsNode.run({ datasets: {}, nodes: {}, settings: { firstFY: 2026, lastFY: 2034, pricingPeriods, cashFlowTiming } });
+  const run = (pricingPeriods: string, cashFlowTiming = "mid-year", rev = 148, exp = 182) =>
+    periodsNode.run({ datasets: {}, nodes: {}, settings: { firstFY: 2026, lastFY: 2034, yearEndMonth: 6, pricingPeriods, cashFlowTiming, revenueDaysBeforeYearEnd: rev, expenditureDaysBeforeYearEnd: exp } });
 
   it("names each year's pricing period, its year in the period and its discount timing (covers CALC-PER-001)", () => {
     const rows = run("P1: FY2028-FY2029; P2: FY2030-FY2034").rows;
@@ -60,6 +61,22 @@ describe("periods", () => {
     expect(() => run("P1: FY2028-FY2030; P2: FY2030-FY2032")).toThrow(/P2 overlaps P1/);
     expect(() => run("P1: FY2028-FY2040")).toThrow(/outside the model years/);
     expect(() => run("P1: FY2028-FY2029", "start")).toThrow(/cashFlowTiming/);
+    expect(() => run("P1: FY2028-FY2029", "days", 365)).toThrow(/revenueDaysBeforeYearEnd must be from 0 to 364/);
+    expect(() => run("P1: FY2028-FY2029", "days", 148, -1)).toThrow(/expenditureDaysBeforeYearEnd must be from 0 to 364/);
+  });
+
+  it("times revenue, expenditure, opening and closing by days / 365 from the period's first day, counting leap days (covers CALC-PER-003)", () => {
+    // FY2028 runs 2027-07-01 to 2028-06-30 and holds 29 February 2028 (366 days).
+    const rows = run("P1: FY2028-FY2030", "days").rows.filter((r) => r.Period === "P1");
+    const t = (v: unknown) => d(v).times(365).toDecimalPlaces(20).toString();
+    expect(rows.map((r) => [r.FY, t(r["Opening years"]), t(r["Discount years"]), t(r["Expenditure years"]), t(r["Closing years"])])).toEqual([
+      ["FY2028", "0", "217", "183", "365"],
+      ["FY2029", "366", "582", "548", "730"],
+      ["FY2030", "731", "947", "913", "1095"],
+    ]);
+    // Mid-year and end-year keep their half-year steps; opening and closing fall on year boundaries.
+    const mid = run("P1: FY2028-FY2029").rows[3]!;
+    expect([mid["Discount years"], mid["Expenditure years"], mid["Opening years"], mid["Closing years"]]).toEqual(["1.5", "1.5", "1", "2"]);
   });
 });
 
@@ -213,6 +230,95 @@ describe("building blocks and prices on Southlake", () => {
     expect(f[1]!.dividedBy(f[0]!).minus("0.98").abs().lt("1e-25")).toBe(true);
   });
 
+  it("prices on days before year end so an XIRR over the priced flows equals the WACC (covers CALC-PRC-007)", () => {
+    const daysState = { ...state, settings: { ...state.settings, cashFlowTiming: "days" } };
+    const days = new Engine(modelNodes(daysState.datasets));
+    expect(days.run(daysState).errors).toEqual({});
+    const p = parameterLookup(days.result(inputNodeId("parameters")));
+    const per = new Map(days.result("periods").rows.filter((r) => r.Period !== null).map((r) => [String(r.FY), r]));
+    const bb = new Map(days.result(BUILDING_BLOCKS).rows.map((r) => [`${String(r.Version)}|${String(r.FY)}|${String(r["End point"])}`, r]));
+    const shares = chargeShares(daysState.datasets.charges!);
+    const groups = new Map<string, Table["rows"]>();
+    for (const r of days.result(PRICES).rows) {
+      const k = `${String(r.Version)}|${String(r.Period)}|${String(r.Charge)}`;
+      groups.set(k, [...(groups.get(k) ?? []), r]);
+    }
+    expect(groups.size).toBe(5 * 8);
+    let differs = 0;
+    for (const [k, rows] of groups) {
+      const [version, , charge] = k.split("|") as [string, string, string];
+      const share = shares.get(charge)!;
+      // The template's cash flows: -opening on day 0, revenue on revenue dates, -(capex + opex + tax) on
+      // expenditure dates, allocation transfers at year starts, +closing on the period's last day.
+      const flows: [Decimal, Decimal][] = [];
+      rows.forEach((r, i) => {
+        const t = per.get(String(r.FY))!;
+        const b = bb.get(`${version}|${String(r.FY)}|${String(r.Recovers)}`);
+        const v = (col: string) => (b ? d(b[col]).times(share) : new Decimal(0));
+        const prevClose = i === 0 ? new Decimal(0) : (() => { const pb = bb.get(`${version}|${String(rows[i - 1]!.FY)}|${String(r.Recovers)}`); return pb ? d(pb["Closing asset value"]).times(share) : new Decimal(0); })();
+        flows.push([v("Opening asset value").minus(prevClose).negated(), d(t["Opening years"])]);
+        flows.push([d(r.Revenue), d(t["Discount years"])]);
+        const capex = v("Closing asset value").minus(v("Opening asset value")).plus(v("Revaluation")).plus(v("Depreciation"));
+        flows.push([capex.plus(v("Opex")).plus(v("Tax")).negated(), d(t["Expenditure years"])]);
+        if (i === rows.length - 1) flows.push([v("Closing asset value"), d(t["Closing years"])]);
+      });
+      const wacc = p.need(version, String(rows[0]!.FY), "WACC");
+      const npv = (rate: Decimal) => flows.reduce((s, [a, t]) => s.plus(a.dividedBy(rate.plus(1).pow(t))), new Decimal(0));
+      const scale = flows.reduce((s, [a]) => s.plus(a.abs()), new Decimal(0));
+      expect(npv(wacc).abs().dividedBy(scale).lt("1e-25"), k).toBe(true);
+      // and the IRR found by bisection, as XIRR would, is the WACC (in floating point: a check, not the calculation)
+      const f = flows.map(([a, t]) => [a.toNumber(), t.toNumber()] as const);
+      const fnpv = (rate: number) => f.reduce((s, [a, t]) => s + a / (1 + rate) ** t, 0);
+      let lo = wacc.toNumber() - 0.02, hi = wacc.toNumber() + 0.02;
+      const sign = fnpv(lo) > 0;
+      for (let n = 0; n < 60; n++) {
+        const mid = (lo + hi) / 2;
+        if (fnpv(mid) > 0 === sign) lo = mid; else hi = mid;
+      }
+      expect(Math.abs(lo - wacc.toNumber()), k).toBeLessThan(1e-9);
+      const midYear = engine.result(PRICES).rows.find((r) => r.Version === version && r.Charge === charge && r.FY === rows[0]!.FY)!;
+      if (!d(midYear.Price).equals(d(rows[0]!.Price))) differs++;
+    }
+    expect(differs).toBeGreaterThan(0);
+  });
+
+  it("with 182 days for revenue and expenditure prices within rounding of the same cash flows at exactly mid-year (covers CALC-PRC-007)", () => {
+    const at = (cashFlowTiming: string, rev: number) => {
+      const s = { ...state, settings: { ...state.settings, cashFlowTiming, revenueDaysBeforeYearEnd: rev } };
+      const e = new Engine(modelNodes(s.datasets));
+      e.run(s);
+      return e;
+    };
+    const days = at("days", 182);
+    // The same cash-flow form with every year exactly half a year in: periods replaced by whole and half years.
+    const half = days.result("periods").rows.map((r) => (r.Period === null ? r : {
+      ...r,
+      "Discount years": d(r["Year in period"]).minus("0.5").toString(),
+      "Expenditure years": d(r["Year in period"]).minus("0.5").toString(),
+      "Opening years": d(r["Year in period"]).minus(1).toString(),
+      "Closing years": String(r["Year in period"]),
+    }));
+    const exact = pricesNode.run({
+      datasets: { charges: state.datasets.charges! },
+      settings: { priceEscalation: "CPI", cashFlowTiming: "days" },
+      nodes: {
+        [BUILDING_BLOCKS]: days.result(BUILDING_BLOCKS),
+        charge_volumes: days.result("charge_volumes"),
+        periods: { ...days.result("periods"), rows: half },
+        [inputNodeId("parameters")]: days.result(inputNodeId("parameters")),
+      },
+    });
+    const got = days.result(PRICES).rows;
+    expect(got).toHaveLength(exact.rows.length);
+    exact.rows.forEach((r, i) => {
+      expect(got[i]!.Charge).toBe(r.Charge);
+      expect(d(got[i]!.Price).dividedBy(d(r.Price)).minus(1).abs().lt("0.0005"), `${String(r.Version)} ${String(r.FY)} ${String(r.Charge)}`).toBe(true);
+    });
+    // The default stays the building-block form: mid-year Southlake prices are unchanged by the days settings.
+    const mid = at("mid-year", 182);
+    expect(mid.result(PRICES).rows).toEqual(engine.result(PRICES).rows);
+  });
+
   it("charges nothing in a year with no volume (covers CALC-PRC-004)", () => {
     const tp = engine.result(PRICES).rows.find((r) => r.Version === "Base" && r.FY === "FY2031" && r.Charge === "Domestic turboprop passenger")!;
     expect(tp.Volume).toBe("0");
@@ -245,7 +351,7 @@ describe("charge shares", () => {
     const run = () =>
       pricesNode.run({
         datasets: { charges: table("charges", [{ Charge: "A", Recovers: "X", Basis: "Passengers", Share: null }]) },
-        settings: { priceEscalation: "CPI" },
+        settings: { priceEscalation: "CPI", cashFlowTiming: "mid-year" },
         nodes: {
           [BUILDING_BLOCKS]: table("bb", [{ Version: "Base", FY: "FY2028", "End point": "X", "Revenue requirement": "10" }], ["Revenue requirement"]),
           charge_volumes: table("cv", [], ["Volume"]),

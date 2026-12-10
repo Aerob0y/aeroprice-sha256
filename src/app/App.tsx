@@ -203,7 +203,9 @@ function SettingsTab(props: { state: AppState; apply: (e: Edit) => void }) {
         Pricing periods (e.g. PSE4: FY2028-FY2032; PSE5: FY2033-FY2037)
         <input type="text" defaultValue={String(s.pricingPeriods ?? "")} onBlur={(e) => props.apply({ kind: "setSetting", key: "pricingPeriods", value: e.target.value })} />
       </label>
-      {pick("cashFlowTiming", "Cash flows arrive", [["mid-year", "Mid-year"], ["end-year", "End of year"]])}
+      {pick("cashFlowTiming", "Cash flows arrive", [["mid-year", "Mid-year"], ["end-year", "End of year"], ["days", "Days before year end (disclosure template)"]])}
+      {s.cashFlowTiming === "days" && num("revenueDaysBeforeYearEnd", "Revenue arrives this many days before year end", 0, 364)}
+      {s.cashFlowTiming === "days" && num("expenditureDaysBeforeYearEnd", "Expenditure is paid this many days before year end", 0, 364)}
       {pick("priceEscalation", "Prices move each year by", [["CPI", "CPI"], ["Flat", "Flat (no change)"]])}
     </section>
   );

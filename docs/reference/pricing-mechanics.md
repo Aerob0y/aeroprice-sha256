@@ -104,7 +104,7 @@ compared side by side.
 - The template's own "NPV check" is the NPV at its own IRR, so it always passes. The real test is IRR vs WACC.
 
 **aeroprice today.** `cashFlowTiming` is "mid-year" or "end-year" (CALC-PER-001/002), discount years from the
-period start. No day-count timing yet.
+period start, or "days" (CALC-PER-003, CALC-PRC-007): template dates and cash-flow form, XIRR = WACC.
 
 ---
 
@@ -571,7 +571,7 @@ weights and assembled published charges are not built.
 
 | # | Mechanic | Earlier engines | aeroprice today |
 | --- | --- | --- | --- |
-| 1 | Day-count (148/182 days) timing and XIRR | IRR reported on four bases; engine switch planned | Mid-year or end-year only |
+| 1 | Day-count (148/182 days) timing and XIRR | IRR reported on four bases; engine switch planned | Mid-year, end-year or days (148/182) |
 | 1 | Discount reset at each period start, WACC by year | Yes | Discount years from period start |
 | 2 | NPV form with year-by-year RAB (allocation transfers) | Yes | Sum-of-blocks form; equivalence untested |
 | 3 | Unlevered regulatory tax, tax book, rate as parameter | Yes (rate hard-coded in the spreadsheets) | Tax in CALC-BB-001 |

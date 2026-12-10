@@ -76,3 +76,32 @@ can be compared side by side: a child version holds only its tilt rows and inher
 A dated row applies to that financial year's step (the first year of a period has no step, so its tilt is unused);
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
+
+## Cash-flow timing by days (disclosure template)
+
+`cashFlowTiming` "days" prices on the Commerce Commission information-disclosure pricing template's timing, so the
+IRR the template reports equals the WACC. Revenue arrives `revenueDaysBeforeYearEnd` days before each year end
+(template default 148) and expenditure `expenditureDaysBeforeYearEnd` days before (default 182); the opening value
+sits on the period's first day and the closing value on its last day. Time is days elapsed / 365 from the period's
+first day, as Excel XIRR counts it, so a year holding 29 February is 366/365 long. Dates are ISO text turned into day
+numbers by whole-number arithmetic; no Date objects.
+
+In this mode the requirement is valued in **cash-flow form**, not as a sum of building blocks: for each charge, its
+share of the end point's opening value (day 0), each later year's opening less the previous closing (an allocation
+transfer, zero when shares do not change), additions (closing - opening - revaluation + depreciation, so net of
+disposals), opex and tax on the expenditure dates, less the closing value on the last day. The first price is the PV
+of those flows over the PV of volume x price index on the revenue dates. Tax is the building-block tax (CALC-BB-001),
+paid on the expenditure dates; it is not recomputed on the priced revenue.
+
+Choices made (for Michael to confirm):
+
+- **The building-block form is kept for "mid-year" and "end-year"**, so Southlake results do not move. In that form
+  every flow (revenue and requirement) is discounted by the same years, so mid-year and end-year give **identical
+  prices**: the setting only shifts both sides by half a year. The building-block requirement is exactly the
+  cash-flow form with everything at year end (capex too). So "days" with 182/182 is not within rounding of today's
+  mid-year price; it is within rounding (0.05%) of the cash-flow form at exact half-year times, which is what the
+  test checks. On Southlake (Base, FY2028) 182/182 moves terminal charges up about 2.4% (mid-year capex for the
+  terminal expansion earns nothing until the year end) and airfield charges down about 0.6%; 148/182 adds a further
+  0.7% to every charge. Moving mid-year itself to the cash-flow form would change Southlake results, so it is left as a
+  decision.
+- The WACC of the period's first year discounts the whole period, as in the other modes.

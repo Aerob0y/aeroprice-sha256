@@ -14,6 +14,16 @@
  *   Price        = first price x index;  Revenue = price x volume / 1000 ($000)
  * so the present value of revenue equals the present value of the requirement
  * over each period, for each charge.
+ *
+ * With cashFlowTiming "days" the requirement is valued in cash-flow form on the
+ * template's dates instead (spec CALC-PRC-007), so that an XIRR over the priced
+ * flows equals the WACC:
+ *   PV(requirement) = share x [ opening value on the period's first day
+ *                     + each later year's (opening - last year's closing) on its first day
+ *                     + (additions + opex + tax) of each year on its expenditure date
+ *                     - closing value of the last year on the period's last day ]
+ *   additions       = closing - opening - revaluation + depreciation (net of disposals)
+ * and revenue (price x volume) is discounted from its revenue date.
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
@@ -60,10 +70,10 @@ export function chargeTilt(params: Parameters, version: string, fy: string, char
 
 export const pricesNode: CalcNode = {
   id: PRICES,
-  version: 2,
+  version: 3,
   reads: {
     datasets: ["charges"],
-    settings: ["priceEscalation"],
+    settings: ["priceEscalation", "cashFlowTiming"],
     nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters")],
   },
   run({ datasets, settings, nodes }) {
@@ -71,15 +81,32 @@ export const pricesNode: CalcNode = {
     if (escalation !== "CPI" && escalation !== "Flat") throw new Error(`priceEscalation must be "CPI" or "Flat", got "${escalation}"`);
     const params = parameterLookup(nodes[inputNodeId("parameters")]!);
     const shares = chargeShares(datasets.charges!);
+    const cashFlowForm = stringSetting(settings, "cashFlowTiming") === "days";
     const requirement = new Map<string, Decimal>();
-    for (const r of nodes[BUILDING_BLOCKS]!.rows) requirement.set(JSON.stringify([r.Version, r.FY, r["End point"]]), new Decimal(String(r["Revenue requirement"])));
+    const blocks = new Map<string, Table["rows"][number]>();
+    for (const r of nodes[BUILDING_BLOCKS]!.rows) {
+      const key = JSON.stringify([r.Version, r.FY, r["End point"]]);
+      requirement.set(key, new Decimal(String(r["Revenue requirement"])));
+      blocks.set(key, r);
+    }
+    const block = (version: string, fy: string, end: string, col: string) => {
+      const v = blocks.get(JSON.stringify([version, fy, end]))?.[col];
+      return v === null || v === undefined ? ZERO : new Decimal(String(v));
+    };
     const volume = new Map<string, Decimal>();
     for (const r of nodes[CHARGE_VOLUMES]!.rows) volume.set(JSON.stringify([r.Version, r.FY, r.Charge]), new Decimal(String(r.Volume)));
-    const periods = new Map<string, { fy: string; discountYears: Decimal }[]>();
+    const years = (v: unknown) => (v === null || v === undefined ? ZERO : new Decimal(String(v)));
+    const periods = new Map<string, { fy: string; discountYears: Decimal; expenditureYears: Decimal; openingYears: Decimal; closingYears: Decimal }[]>();
     for (const p of nodes[PERIODS]!.rows) {
       if (p.Period === null || p.Period === undefined) continue;
       const name = String(p.Period);
-      periods.set(name, [...(periods.get(name) ?? []), { fy: String(p.FY), discountYears: new Decimal(String(p["Discount years"])) }]);
+      periods.set(name, [...(periods.get(name) ?? []), {
+        fy: String(p.FY),
+        discountYears: years(p["Discount years"]),
+        expenditureYears: years(p["Expenditure years"]),
+        openingYears: years(p["Opening years"]),
+        closingYears: years(p["Closing years"]),
+      }]);
     }
     const charges = [...datasets.charges!.rows].sort((a, b) => (String(a.Charge) < String(b.Charge) ? -1 : 1));
 
@@ -92,6 +119,23 @@ export const pricesNode: CalcNode = {
           cpi: i > 0 && escalation === "CPI" ? params.need(version, y.fy, "CPI") : ZERO,
           discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)),
         }));
+        const df = (t: Decimal) => ONE.dividedBy(ONE.plus(wacc).pow(t));
+        /** Present value of an end point's requirement in cash-flow form (cashFlowTiming "days"). */
+        const cashFlowPV = (end: string) => {
+          let pv = ZERO;
+          timing.forEach((t, i) => {
+            const b = (col: string) => block(version, t.fy, end, col);
+            const opening = b("Opening asset value");
+            const closing = b("Closing asset value");
+            // Building blocks show revaluation negated (as a deduction).
+            const additions = closing.minus(opening).plus(b("Revaluation")).plus(b("Depreciation"));
+            const openingFlow = i === 0 ? opening : opening.minus(block(version, timing[i - 1]!.fy, end, "Closing asset value"));
+            pv = pv.plus(openingFlow.times(df(t.openingYears)));
+            pv = pv.plus(additions.plus(b("Opex")).plus(b("Tax")).times(df(t.expenditureYears)));
+            if (i === timing.length - 1) pv = pv.minus(closing.times(df(t.closingYears)));
+          });
+          return pv;
+        };
         for (const c of charges) {
           const charge = String(c.Charge);
           const share = shares.get(charge)!;
@@ -105,7 +149,7 @@ export const pricesNode: CalcNode = {
             req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
             vol: volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO,
           }));
-          const pvReq = lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
+          const pvReq = cashFlowForm ? cashFlowPV(String(c.Recovers)).times(share) : lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
           const pvUnits = lines.reduce((s, l) => s.plus(l.vol.times(l.index).times(l.discount)), ZERO);
           if (pvUnits.isZero() && !pvReq.isZero()) throw new Error(`prices: "${charge}" has costs to recover in ${period} (${version}) but no volume`);
           const first = pvUnits.isZero() ? ZERO : pvReq.times(1000).dividedBy(pvUnits);

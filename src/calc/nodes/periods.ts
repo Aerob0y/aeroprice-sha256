@@ -6,13 +6,26 @@
  *
  * Settings:
  *   pricingPeriods  "PSE4: FY2028-FY2032; PSE5: FY2033-FY2037" (one or more, ";" between)
- *   cashFlowTiming  "mid-year" (cash flows half way through each year) or "end-year"
+ *   cashFlowTiming  "mid-year" (cash flows half way through each year), "end-year", or
+ *                   "days": the Commerce Commission pricing template timing, where revenue
+ *                   arrives revenueDaysBeforeYearEnd days (default 148) and expenditure
+ *                   expenditureDaysBeforeYearEnd days (default 182) before each year end,
+ *                   the opening value on the period's first day and the closing value on
+ *                   its last day, with time = days elapsed / 365 as Excel XIRR counts it.
+ *
+ * Times, in years from the period's first day:
+ *   Discount years     when the year's revenue arrives
+ *   Expenditure years  when the year's opex, capex and tax are paid
+ *   Opening years      the first day of the year (0 for the period's first year)
+ *   Closing years      the last day of the year
+ * Mid-year and end-year: revenue and expenditure at year in period - 0.5 (or - 0), opening at
+ * year in period - 1 and closing at year in period.
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
 import { Decimal } from "../decimal.js";
 import { intSetting, stringSetting } from "../settings.js";
-import { fyLabel } from "../time.js";
+import { dayNumber, fyLabel, lastDayOfMonth } from "../time.js";
 
 export const PERIODS = "periods";
 
@@ -39,38 +52,76 @@ export function parsePeriods(text: string, firstFY: number, lastFY: number): Pri
   return out;
 }
 
+export const TIMINGS = ["mid-year", "end-year", "days"] as const;
+
 export function timingOffset(timing: string): Decimal {
   if (timing === "mid-year") return new Decimal("0.5");
   if (timing === "end-year") return new Decimal(1);
-  throw new Error(`cashFlowTiming must be "mid-year" or "end-year", got "${timing}"`);
+  throw new Error(`cashFlowTiming must be "mid-year", "end-year" or "days", got "${timing}"`);
 }
+
+/** A whole number of days before year end, from 0 to 364. */
+function daysSetting(settings: Parameters<typeof intSetting>[0], key: string): number {
+  const v = intSetting(settings, key);
+  if (v < 0 || v > 364) throw new Error(`${key} must be from 0 to 364 days, got ${v}`);
+  return v;
+}
+
+const YEAR_DAYS = new Decimal(365);
+const years = (days: number) => new Decimal(days).dividedBy(YEAR_DAYS);
 
 export const periodsNode: CalcNode = {
   id: PERIODS,
-  version: 1,
-  reads: { datasets: [], settings: ["firstFY", "lastFY", "pricingPeriods", "cashFlowTiming"], nodes: [] },
+  version: 2,
+  reads: {
+    datasets: [],
+    settings: ["firstFY", "lastFY", "yearEndMonth", "pricingPeriods", "cashFlowTiming", "revenueDaysBeforeYearEnd", "expenditureDaysBeforeYearEnd"],
+    nodes: [],
+  },
   run({ settings }) {
     const first = intSetting(settings, "firstFY");
     const last = intSetting(settings, "lastFY");
     const periods = parsePeriods(stringSetting(settings, "pricingPeriods"), first, last);
-    const offset = timingOffset(stringSetting(settings, "cashFlowTiming"));
+    const timing = stringSetting(settings, "cashFlowTiming");
+    const days = timing === "days";
+    const offset = days ? null : timingOffset(timing);
+    const yem = days ? intSetting(settings, "yearEndMonth") : 0;
+    const revDays = days ? daysSetting(settings, "revenueDaysBeforeYearEnd") : 0;
+    const expDays = days ? daysSetting(settings, "expenditureDaysBeforeYearEnd") : 0;
+    const yearEnd = (fy: number) => dayNumber(lastDayOfMonth(fy, yem));
     const rows: Table["rows"] = [];
     for (let fy = first; fy <= last; fy++) {
       const p = periods.find((q) => fy >= q.first && fy <= q.last);
+      let t: { rev: Decimal; exp: Decimal; open: Decimal; close: Decimal } | null = null;
+      if (p && offset) {
+        const i = fy - p.first;
+        t = { rev: offset.plus(i), exp: offset.plus(i), open: new Decimal(i), close: new Decimal(i + 1) };
+      } else if (p) {
+        const start = yearEnd(p.first - 1) + 1;
+        const end = yearEnd(fy);
+        t = { rev: years(end - revDays - start), exp: years(end - expDays - start), open: years(yearEnd(fy - 1) + 1 - start), close: years(end - start) };
+      }
       rows.push({
         FY: fyLabel(fy),
         Period: p ? p.name : null,
         "Year in period": p ? fy - p.first + 1 : null,
-        "Discount years": p ? offset.plus(fy - p.first).toString() : null,
+        "Discount years": t ? t.rev.toString() : null,
+        "Expenditure years": t ? t.exp.toString() : null,
+        "Opening years": t ? t.open.toString() : null,
+        "Closing years": t ? t.close.toString() : null,
       });
     }
+    const time = (name: string) => ({ name, role: "fact" as const, type: "decimal" as const, unit: "years" });
     return {
       name: PERIODS,
       columns: [
         { name: "FY", role: "dimension", type: "string" },
         { name: "Period", role: "attribute", type: "string" },
         { name: "Year in period", role: "fact", type: "integer" },
-        { name: "Discount years", role: "fact", type: "decimal", unit: "years" },
+        time("Discount years"),
+        time("Expenditure years"),
+        time("Opening years"),
+        time("Closing years"),
       ],
       rows,
     };

@@ -25,11 +25,11 @@ flowchart LR
 | `allocation` | node `input:allocators`, `timegrid` | Share from each starting node to each end point, with the route | Step 4 |
 | `allocated:<dataset>` | `input:<dataset>`, `allocation` | Costs spread along their pool's routes | Step 4 |
 | `charge_volumes` | dataset `charges`, node `input:traffic` | Volume each charge is levied on | Step 4 |
-| `periods` | settings `firstFY`, `lastFY`, `pricingPeriods`, `cashFlowTiming` | Each year's pricing period, year in period, discount years | Step 5 |
+| `periods` | settings `firstFY`, `lastFY`, `yearEndMonth`, `pricingPeriods`, `cashFlowTiming`, `revenueDaysBeforeYearEnd`, `expenditureDaysBeforeYearEnd` | Each year's pricing period, year in period, and the timing of its revenue, expenditure, opening and closing values | Step 5 |
 | `asset_roll` | `input:assets`, `input:asset_classes`, `input:capex`, `input:parameters` | Opening, additions, revaluation, depreciation, disposals, closing per asset line | Step 5 |
 | `allocated:asset_roll` | `asset_roll`, `allocation` | Asset values spread to end points | Step 5 |
 | `building_blocks` | `allocated:opex`, `allocated:asset_roll`, `input:parameters` | Revenue requirement and its parts per end point | Step 5 |
-| `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); setting `priceEscalation` | Price path, revenue and requirement per charge and year | Step 5 |
+| `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); settings `priceEscalation`, `cashFlowTiming` | Price path, revenue and requirement per charge and year | Step 5 |
 
 Money is in $000 throughout; prices are in dollars per unit of the charge's basis (passenger, tonne MCTOW, movement).
 The pricing chain runs for each version that has a WACC (Actuals has none, so it is not priced).
