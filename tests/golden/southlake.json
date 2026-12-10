@@ -19,7 +19,8 @@
     "prices": "75ce435bd48742b407c757debcaf7979803f892d7889c8f16f3537f33e8d8fc1",
     "comparison": "89258a85c3bce0414c4ce2d886458916ff197a83f3fece3580cfb2fdb0733e3b",
     "confirmation": "9fb93007a408d5b1975a762bffa288b6ce58b9c949a3a65454b7aaa3b0a0de42",
-    "price_build_up": "8e63dbfc044f756217b84a674a7919e8f1722616a5841e77fe9576d60b14329b"
+    "price_build_up": "8e63dbfc044f756217b84a674a7919e8f1722616a5841e77fe9576d60b14329b",
+    "price_path": "fe74504ff925b8cbdb916f30dbe0cd8d4cf8935fc399d6ccd2abc026d5d531a5"
   },
   "sample": {
     "version": "Base",

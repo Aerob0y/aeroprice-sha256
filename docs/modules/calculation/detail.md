@@ -174,3 +174,43 @@ Choices made (for Michael to confirm):
   price line over the stack is not drawn; the stack's total is the price, and `Price` is on every row of the table.
   Series follow the explorer's natural (alphabetical) order, not the catalogue's fixed block order. On Southlake only
   the landing charges show revaluation (revalued land is in the airfield).
+
+## Price path with a carried balance
+
+`price_path` lets a version charge an agreed path (for example a flat real price) instead of the stepped model price
+without losing value: each year's difference in revenue goes to a balance that earns the WACC until it is recovered.
+
+```
+Difference_t = model revenue_t - path revenue_t                       ($000, mid-year)
+Closing_t    = opening_t x (1 + WACC_t) + Difference_t x (1 + WACC_t)^0.5
+```
+
+Positive means owed to the airport. The balance sits beside the asset base, before tax; for disclosure the
+carry-forward adjustment is the balance after tax with its sign flipped, -closing x (1 - tax rate).
+
+Each version's path is one row of an optional `price_paths` dataset: Version, Target, Growth (a fact, may be blank),
+Start and End (`FY2030` or `2030`, blank = the version's first and last priced year). Like any input it follows
+version inheritance. Targets: `model`, `price_nominal`, `price_real`, `revenue_nominal`, `revenue_real`, `custom`
+(price growing by Growth a year) and `agreed` (prices typed per charge and year in an optional `agreed_prices`
+dataset: Version, Date, Charge, Price). The start level is solved per charge so PV(path revenue) = PV(model revenue)
+over the horizon, so the balance closes at zero at the horizon end, not at each period reset.
+
+Choices made (for Michael to confirm):
+
+- **Per charge.** Each charge is solved separately (the reference solves each till and unit); the chart stacks the
+  balances by end point.
+- **Model revenue** is the `prices` revenue, so locked years (#30) count at their known revenue.
+- **Revenue targets with no volume.** A year with no volume earns no path revenue and the level is spread over the
+  years with volume (as `prices` does), instead of the earlier engines' error; Southlake's turboprop FY2031 has none.
+- **Agreed prices** are used only with target `agreed`; a version with typed prices and no target takes `agreed`.
+  Untyped years charge the model price, nothing is solved, so the balance need not close at zero.
+- **Discounting** is mid-year at each year's own WACC, from the horizon start, as the issue's formula sets; `prices`
+  uses the period's first WACC. With one WACC (Southlake) the two agree, so over a horizon equal to the pricing
+  period the confirmation (#14) still passes on path revenue.
+- **Tax.** The building-block tax does not depend on revenue, so the confirmation on path revenue uses unchanged
+  tax. The after-tax check (path revenue difference x (1 - tax) plus the after-tax balance) earns exactly the WACC at
+  every year of the horizon when the tax rate is constant.
+- Versions with no target get a `model` path (zero balance), so the node runs on every priced version. Southlake's
+  sample files have no `price_paths` file yet (the tests add one), so the C23 preset opens on Base with zero bars.
+- **Chart C23** (GRA-007): stacked bars of the closing balance by FY and end point, for the first version on a path.
+  The catalogue's straight-line asset base line (for tilts) is not drawn: ChartSpec has one chart type.

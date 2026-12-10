@@ -20,6 +20,7 @@ flowchart LR
   bb --> bup
   prices --> cmp[Version comparison]
   bb --> cmp
+  prices --> path[Price path and balance]
 ```
 
 | Node | Reads | Gives out | Built |
@@ -38,6 +39,7 @@ flowchart LR
 | `price_build_up` | `prices`, `building_blocks` | Each charge's price per year split into Opex, Depreciation, Return on capital, Tax and Revaluation (chart C03) | Step 5 |
 | `confirmation` | `prices`, `building_blocks`, `allocated:asset_roll`, `periods`, `input:parameters` | Per version, period and end point: PV of cash flows against the opening asset value, difference and pass (IRR = WACC) | Step 5 |
 | `comparison` | dataset `versions`, `prices`, `building_blocks` | Each priced version against its base (parent, or nearest priced ancestor): price, revenue and requirement by block, with difference and % difference | Step 5 |
+| `price_path` | `prices`, `periods`, `input:parameters` (WACC, CPI, tax rate), `input:price_paths` and `input:agreed_prices` when loaded | Per version, charge and year of the horizon: model and path price and revenue, the balance carried at the WACC (zero at the horizon end) and the after-tax carry-forward adjustment (chart C23) | Step 5 |
 
 Money is in $000 throughout; prices are in dollars per unit of the charge's basis (passenger, tonne MCTOW, movement).
 The pricing chain runs for each version that has a WACC (Actuals has none, so it is not priced).

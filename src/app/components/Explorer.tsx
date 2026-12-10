@@ -13,6 +13,7 @@ const fmt = (v: string | null) => (v === null ? "" : Number(v).toLocaleString("e
 
 export function defaultSpec(table: Table, node: string, title: string): ChartSpec {
   if (node === "price_build_up") return priceBuildUpSpec(table, title);
+  if (node === "price_path") return pricePathSpec(table, title);
   const facts = table.columns.filter((c) => c.role === "fact");
   const dims = table.columns.filter((c) => c.role === "dimension" && c.name !== "Version" && c.name !== "FY");
   const versions = distinct(table, "Version");
@@ -57,6 +58,27 @@ export function priceBuildUpSpec(table: Table, title: string): ChartSpec {
     x: "FY",
     series: "Block",
     filters: { ...(version ? { Version: [version] } : {}), ...(charge ? { Charge: [charge] } : {}) },
+    drill: null,
+    type: "stacked",
+  };
+}
+
+/**
+ * Preset for "Balance carried forward" (chart C23, GRA-007): the price path balance by FY, stacked by end point,
+ * for the first version on a path other than the model's (else Base, else the first version).
+ */
+export function pricePathSpec(table: Table, title: string): ChartSpec {
+  const onPath = [...new Set(table.rows.filter((r) => r.Target !== "model").map((r) => String(r.Version)))].sort(naturalSort);
+  const versions = distinct(table, "Version");
+  const version = onPath[0] ?? versions.find((v) => v === "Base") ?? versions[0];
+  return {
+    id: `price_path:${Date.now()}`,
+    title,
+    node: "price_path",
+    measure: "Closing balance",
+    x: "FY",
+    series: "End point",
+    filters: version ? { Version: [version] } : {},
     drill: null,
     type: "stacked",
   };
