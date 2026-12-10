@@ -16,5 +16,7 @@
 
 Decided: TypeScript. Open: version 1 scope, a small licence server.
 
+Chart catalogue: `docs/modules/graphing/catalogue.md` lists 24 charts to add (from the older Python engine), each with a spec, data source and what it needs first.
+
 Reviewer agents (Form, Functionality, Accuracy, Security) live in `.claude/agents/` and raise issues labelled `ai:inbox`; see `docs/protocols/reviewers.md` and `AI-WORKFLOW.md`.
 GitHub Pages: `.github/workflows/pages.yml` deploys main to https://aerob0y.github.io/aeroprice/ (public repo, dummy data only).

@@ -15,3 +15,5 @@ flowchart LR
 
 Charts use Arial, no gridlines, the legend below the plot, and eight fixed categorical colours; a ninth series and
 beyond fold into "Other". Zoom with the mouse wheel, by dragging, or with the slider; the toolbar resets and saves PNG.
+
+Charts to add next, with a spec for each: [catalogue](catalogue.md).
