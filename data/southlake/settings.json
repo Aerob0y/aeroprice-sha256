@@ -1,0 +1,12 @@
+{
+  "firstFY": 2026,
+  "lastFY": 2032,
+  "pricingFirstFY": 2028,
+  "pricingLastFY": 2032,
+  "yearEndMonth": 6,
+  "trafficVersion": "Base",
+  "opexVersion": "Base",
+  "capexVersion": "Board",
+  "allocatorVersion": "Base",
+  "parameterVersion": "Base"
+}

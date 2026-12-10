@@ -1,0 +1,5 @@
+Charge,Till,Basis,Market,Aircraft
+Domestic jet passenger,Aero terminal,Passengers,Domestic,Jet
+Domestic turboprop passenger,Aero terminal,Passengers,Domestic,Turboprop
+International passenger,Aero terminal,Passengers,International,
+Airfield landing,Aero airfield,MCTOW,,

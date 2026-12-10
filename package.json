@@ -7,7 +7,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "golden:update": "GOLDEN_UPDATE=1 vitest run tests/golden.test.ts"
+    "golden:update": "GOLDEN_UPDATE=1 vitest run tests/golden.test.ts",
+    "templates": "node scripts/make-templates.mjs"
   },
   "dependencies": {
     "decimal.js": "^10.6.0",
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "exceljs": "^4.4.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

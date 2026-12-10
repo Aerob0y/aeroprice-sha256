@@ -1,0 +1,7 @@
+Asset class,Class group,Life years,Method
+Land,Land,,None
+Pavement,Infrastructure,40,Straight line
+Lighting,Infrastructure,20,Straight line
+Buildings,Buildings,50,Straight line
+Fitout,Buildings,15,Straight line
+Plant,Plant,10,Straight line

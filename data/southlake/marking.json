@@ -1,0 +1,380 @@
+{
+  "versions": {
+    "dataset": "versions",
+    "file": "versions.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Parent",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Description",
+        "role": "ignore",
+        "type": "string"
+      }
+    ]
+  },
+  "traffic": {
+    "dataset": "traffic",
+    "file": "traffic.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Airline",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Market",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Aircraft",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Passengers",
+        "role": "fact",
+        "type": "integer",
+        "unit": "passengers"
+      },
+      {
+        "name": "Movements",
+        "role": "fact",
+        "type": "integer",
+        "unit": "movements"
+      },
+      {
+        "name": "MCTOW",
+        "role": "fact",
+        "type": "integer",
+        "unit": "tonnes"
+      }
+    ],
+    "hierarchies": [
+      {
+        "name": "Charge unit",
+        "levels": [
+          "Market",
+          "Aircraft"
+        ]
+      }
+    ]
+  },
+  "opex": {
+    "dataset": "opex",
+    "file": "opex.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Division",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Department",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Cost centre",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Pool",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Amount",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "NZD000"
+      }
+    ],
+    "hierarchies": [
+      {
+        "name": "Cost structure",
+        "levels": [
+          "Division",
+          "Department",
+          "Cost centre"
+        ]
+      }
+    ]
+  },
+  "capex": {
+    "dataset": "capex",
+    "file": "capex.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Programme",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Project",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Component",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Asset class",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Pool",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Amount",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "NZD000"
+      },
+      {
+        "name": "Commissioning date",
+        "role": "attribute",
+        "type": "date"
+      }
+    ],
+    "hierarchies": [
+      {
+        "name": "Capital programme",
+        "levels": [
+          "Programme",
+          "Project",
+          "Component"
+        ]
+      }
+    ]
+  },
+  "asset_classes": {
+    "dataset": "asset_classes",
+    "file": "asset_classes.csv",
+    "columns": [
+      {
+        "name": "Asset class",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Class group",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Life years",
+        "role": "fact",
+        "type": "integer",
+        "unit": "years"
+      },
+      {
+        "name": "Method",
+        "role": "attribute",
+        "type": "string"
+      }
+    ],
+    "hierarchies": [
+      {
+        "name": "Asset classes",
+        "levels": [
+          "Class group",
+          "Asset class"
+        ]
+      }
+    ]
+  },
+  "assets": {
+    "dataset": "assets",
+    "file": "assets.csv",
+    "columns": [
+      {
+        "name": "Asset ID",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Description",
+        "role": "ignore",
+        "type": "string"
+      },
+      {
+        "name": "Asset class",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Pool",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Commissioning date",
+        "role": "attribute",
+        "type": "date"
+      },
+      {
+        "name": "Cost",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "NZD000"
+      },
+      {
+        "name": "Opening book value",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "NZD000"
+      },
+      {
+        "name": "Remaining life years",
+        "role": "fact",
+        "type": "integer",
+        "unit": "years"
+      },
+      {
+        "name": "Disposal date",
+        "role": "attribute",
+        "type": "date"
+      }
+    ]
+  },
+  "allocators": {
+    "dataset": "allocators",
+    "file": "allocators.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Pool",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Till",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Share",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "share"
+      }
+    ]
+  },
+  "parameters": {
+    "dataset": "parameters",
+    "file": "parameters.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Parameter",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Value",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "see Unit"
+      },
+      {
+        "name": "Unit",
+        "role": "attribute",
+        "type": "string"
+      }
+    ]
+  },
+  "charges": {
+    "dataset": "charges",
+    "file": "charges.csv",
+    "columns": [
+      {
+        "name": "Charge",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Till",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Basis",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Market",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Aircraft",
+        "role": "attribute",
+        "type": "string"
+      }
+    ]
+  }
+}

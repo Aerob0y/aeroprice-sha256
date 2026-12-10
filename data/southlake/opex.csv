@@ -1,0 +1,74 @@
+Version,Date,Division,Department,Cost centre,Pool,Amount
+Actuals,2025-07-01,Operations,Airfield,Airfield maintenance,Airfield,3200.0
+Base,2026-07-01,Operations,Airfield,Airfield maintenance,Airfield,3280.0
+Base,2027-07-01,Operations,Airfield,Airfield maintenance,Airfield,3355.4
+Base,2028-07-01,Operations,Airfield,Airfield maintenance,Airfield,3425.9
+Base,2029-07-01,Operations,Airfield,Airfield maintenance,Airfield,3494.4
+Base,2030-07-01,Operations,Airfield,Airfield maintenance,Airfield,3564.3
+Base,2031-07-01,Operations,Airfield,Airfield maintenance,Airfield,3635.6
+Actuals,2025-07-01,Operations,Airfield,Rescue fire service,Airfield,4100.0
+Base,2026-07-01,Operations,Airfield,Rescue fire service,Airfield,4202.5
+Base,2027-07-01,Operations,Airfield,Rescue fire service,Airfield,4299.2
+Base,2028-07-01,Operations,Airfield,Rescue fire service,Airfield,4389.4
+Base,2029-07-01,Operations,Airfield,Rescue fire service,Airfield,4477.2
+Base,2030-07-01,Operations,Airfield,Rescue fire service,Airfield,4566.8
+Base,2031-07-01,Operations,Airfield,Rescue fire service,Airfield,4658.1
+Actuals,2025-07-01,Operations,Terminal,Cleaning,Terminal,1500.0
+Base,2026-07-01,Operations,Terminal,Cleaning,Terminal,1537.5
+Base,2027-07-01,Operations,Terminal,Cleaning,Terminal,1572.9
+Base,2028-07-01,Operations,Terminal,Cleaning,Terminal,1605.9
+Base,2029-07-01,Operations,Terminal,Cleaning,Terminal,1638.0
+Base,2030-07-01,Operations,Terminal,Cleaning,Terminal,1670.8
+Base,2031-07-01,Operations,Terminal,Cleaning,Terminal,1704.2
+Actuals,2025-07-01,Operations,Terminal,Utilities,Terminal,1900.0
+Base,2026-07-01,Operations,Terminal,Utilities,Terminal,1947.5
+Base,2027-07-01,Operations,Terminal,Utilities,Terminal,1992.3
+Base,2028-07-01,Operations,Terminal,Utilities,Terminal,2034.1
+Base,2029-07-01,Operations,Terminal,Utilities,Terminal,2074.8
+Base,2030-07-01,Operations,Terminal,Utilities,Terminal,2116.3
+Base,2031-07-01,Operations,Terminal,Utilities,Terminal,2158.6
+Actuals,2025-07-01,Operations,Terminal,Utilities recharge,Terminal,-600.0
+Base,2026-07-01,Operations,Terminal,Utilities recharge,Terminal,-615.0
+Base,2027-07-01,Operations,Terminal,Utilities recharge,Terminal,-629.1
+Base,2028-07-01,Operations,Terminal,Utilities recharge,Terminal,-642.4
+Base,2029-07-01,Operations,Terminal,Utilities recharge,Terminal,-655.2
+Base,2030-07-01,Operations,Terminal,Utilities recharge,Terminal,-668.3
+Base,2031-07-01,Operations,Terminal,Utilities recharge,Terminal,-681.7
+Base,2029-07-01,Operations,Terminal,Stage 1 operating costs,Terminal,900.0
+Base,2030-07-01,Operations,Terminal,Stage 1 operating costs,Terminal,918.0
+Base,2031-07-01,Operations,Terminal,Stage 1 operating costs,Terminal,936.4
+Actuals,2025-07-01,Corporate,Finance,Finance,Common,1300.0
+Base,2026-07-01,Corporate,Finance,Finance,Common,1332.5
+Base,2027-07-01,Corporate,Finance,Finance,Common,1363.1
+Base,2028-07-01,Corporate,Finance,Finance,Common,1391.8
+Base,2029-07-01,Corporate,Finance,Finance,Common,1419.6
+Base,2030-07-01,Corporate,Finance,Finance,Common,1448.0
+Base,2031-07-01,Corporate,Finance,Finance,Common,1477.0
+Actuals,2025-07-01,Corporate,People,Human resources,Common,800.0
+Base,2026-07-01,Corporate,People,Human resources,Common,820.0
+Base,2027-07-01,Corporate,People,Human resources,Common,838.9
+Base,2028-07-01,Corporate,People,Human resources,Common,856.5
+Base,2029-07-01,Corporate,People,Human resources,Common,873.6
+Base,2030-07-01,Corporate,People,Human resources,Common,891.1
+Base,2031-07-01,Corporate,People,Human resources,Common,908.9
+Actuals,2025-07-01,Corporate,Insurance,,Common,1100.0
+Base,2026-07-01,Corporate,Insurance,,Common,1127.5
+Base,2027-07-01,Corporate,Insurance,,Common,1153.4
+Base,2028-07-01,Corporate,Insurance,,Common,1177.7
+Base,2029-07-01,Corporate,Insurance,,Common,1201.2
+Base,2030-07-01,Corporate,Insurance,,Common,1225.2
+Base,2031-07-01,Corporate,Insurance,,Common,1249.7
+Actuals,2025-07-01,Commercial,Property,Property management,Commercial,700.0
+Base,2026-07-01,Commercial,Property,Property management,Commercial,717.5
+Base,2027-07-01,Commercial,Property,Property management,Commercial,734.0
+Base,2028-07-01,Commercial,Property,Property management,Commercial,749.4
+Base,2029-07-01,Commercial,Property,Property management,Commercial,764.4
+Base,2030-07-01,Commercial,Property,Property management,Commercial,779.7
+Base,2031-07-01,Commercial,Property,Property management,Commercial,795.3
+Actuals,2025-07-01,Commercial,Car parking,Car park operations,Commercial,950.0
+Base,2026-07-01,Commercial,Car parking,Car park operations,Commercial,973.7
+Base,2027-07-01,Commercial,Car parking,Car park operations,Commercial,996.1
+Base,2028-07-01,Commercial,Car parking,Car park operations,Commercial,1017.1
+Base,2029-07-01,Commercial,Car parking,Car park operations,Commercial,1037.4
+Base,2030-07-01,Commercial,Car parking,Car park operations,Commercial,1058.2
+Base,2031-07-01,Commercial,Car parking,Car park operations,Commercial,1079.3
