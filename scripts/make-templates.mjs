@@ -4,6 +4,7 @@
  * Run: npm run templates
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import ExcelJS from "exceljs";
 import { parseCsv } from "../src/inputs/csv.ts";
 
@@ -47,5 +48,5 @@ for (const [name, m] of Object.entries(marking)) {
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
 }
-await wb.xlsx.writeFile(out.pathname);
-console.log(`Wrote ${out.pathname}`);
+await wb.xlsx.writeFile(fileURLToPath(out));
+console.log(`Wrote ${fileURLToPath(out)}`);
