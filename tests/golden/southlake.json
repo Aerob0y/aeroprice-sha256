@@ -16,6 +16,9 @@
     "allocated:capex": "1f439520b94a709f7d9fcfc3564f67cad2015925384d149d070bf33eecb3578c",
     "allocated:opex": "869c0b8f897a523ea5404d0c86503d7b4c9449f26b9bfa601e9279c6a1e550b1",
     "building_blocks": "bdbb9c9ec8f976b89ac0b0f701448d7b1ef994316400bf56f1f20975c4d3cdc0",
+    "cpi_index": "52f48f48c32d7834f96d2c7b0c7cb787331e6e5b9bb4cd812ac094ae92098b8c",
+    "opex_share": "c4e6c85f8c39cefd0d7cb588ab2238ff82b3958b9ce2fdff3da5b38283395bf5",
+    "opex_per_passenger": "1ef38dccd78f04ff3cc02f0d7d243d7b39d67c393d3491cc31ee4cfc1ebb5540",
     "prices": "82b185f08ffb4af92e22f8ed35ae8b1fcfa721abbc346f340ba8d63e14a1548d",
     "average_price": "ce4e024a66f2f6ad015ba46ea3fdd05b6a6ca550a3d3a250eb65bb83b307782f"
   },

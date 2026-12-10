@@ -10,7 +10,9 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { averagePriceSpec, BLOCKS, buildingBlocksData, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { averagePriceSpec, BLOCKS, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { cpiIndexNode } from "../src/calc/nodes/cpiIndex.js";
+import { opexShareNode } from "../src/calc/nodes/opexMeasures.js";
 import { withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
 import { southlakeState } from "./southlake.js";
 
@@ -124,5 +126,98 @@ describe("required revenue view", () => {
     expect(data.series.map((s) => s.name)).toEqual([...BLOCKS, REQUIREMENT]);
     const row = result("building_blocks").rows.find((r) => r.Version === "Base" && r.FY === "FY2030" && r["End point"] === "International")!;
     for (const m of [...BLOCKS, REQUIREMENT]) expect(new Decimal(valueAt(data, m, "FY2030")!).minus(String(row[m])).abs().lt("1e-15")).toBe(true);
+  });
+});
+
+describe("opex views", () => {
+  const priced = pricedEndPoints(result("prices"));
+  const close = (a: string | null | undefined, b: Decimal | string) => expect(new Decimal(a!).minus(b).abs().lt("1e-9")).toBe(true);
+
+  it("sums only allocated opex whose end point a charge recovers, and priced plus unpriced is all opex (covers GRA-OPEX-001)", () => {
+    const pick = { version: "Base", baseline: null };
+    const pricedData = aggregate(result("allocated:opex"), opexSpec(pick, priced, []));
+    const all = aggregate(result("input:opex"), opexSpec(pick, null, []));
+    expect(pricedData.seriesColumn).toBe("Division");
+    const alloc = result("allocated:opex").rows.filter((r) => r.Version === "Base");
+    for (const fy of all.categories) {
+      const p = sum(pricedData.series.map((s) => s.values[pricedData.categories.indexOf(fy)]));
+      const unpriced = sum(alloc.filter((r) => r.FY === fy && !priced.includes(String(r["End point"]))).map((r) => String(r.Amount)));
+      close(p.toString(), sum(alloc.filter((r) => r.FY === fy && priced.includes(String(r["End point"]))).map((r) => String(r.Amount))));
+      close(p.plus(unpriced).toString(), sum(all.series.map((s) => s.values[all.categories.indexOf(fy)])));
+    }
+    // Drill: one division splits into its departments.
+    const down = aggregate(result("allocated:opex"), opexSpec(pick, priced, ["Operations"]));
+    expect(down.seriesColumn).toBe("Department");
+    expect(down.series.map((s) => s.name)).toContain("Airfield");
+  });
+
+  it("draws the priced share of each division by year from opex_share (covers GRA-OPEX-002)", () => {
+    const data = aggregate(result("opex_share"), opexShareSpec({ version: "Base", baseline: null }));
+    const divisions = [...new Set(result("input:opex").rows.map((r) => String(r.Division)))].sort();
+    expect(data.series.map((s) => s.name)).toEqual(divisions);
+    const row = result("opex_share").rows.find((r) => r.Version === "Base" && r.FY === "FY2030" && r.Division === "Operations")!;
+    close(valueAt(data, "Operations", "FY2030"), String(row["Priced share"]));
+    expect(Number(valueAt(data, "Commercial", "FY2030") ?? 0)).toBe(0);
+  });
+
+  it("charts opex per passenger nominal and in first-year dollars, and real priced opex (covers GRA-OPEX-003)", () => {
+    const data = opexPerPassengerData(result("opex_per_passenger"), "Base");
+    expect(data.series.map((s) => s.name)).toEqual([PER_PAX, PER_PAX_REAL, OPEX_REAL]);
+    const row = result("opex_per_passenger").rows.find((r) => r.Version === "Base" && r.FY === "FY2031")!;
+    close(valueAt(data, PER_PAX, "FY2031"), String(row["Opex per passenger"]));
+    close(valueAt(data, PER_PAX_REAL, "FY2031"), String(row["Opex per passenger (real)"]));
+    close(valueAt(data, OPEX_REAL, "FY2031"), String(row["Priced opex (real)"]));
+    expect(valueAt(data, PER_PAX, "FY2026")).toBe(valueAt(data, PER_PAX_REAL, "FY2026"));
+  });
+});
+
+describe("opex and CPI nodes", () => {
+  it("gives total, priced and priced share of opex by version, year and division (covers CALC-OPX-001)", () => {
+    const priced = pricedEndPoints(result("prices"));
+    const share = result("opex_share").rows;
+    for (const r of share.filter((x) => x.Version === "Base")) {
+      const total = sum(result("input:opex").rows.filter((o) => o.Version === "Base" && o.FY === r.FY && o.Division === r.Division).map((o) => String(o.Amount)));
+      const p = sum(result("allocated:opex").rows.filter((o) => o.Version === "Base" && o.FY === r.FY && o.Division === r.Division && priced.includes(String(o["End point"]))).map((o) => String(o.Amount)));
+      expect(r["Total opex"]).toBe(total.toString());
+      expect(r["Priced opex"]).toBe(p.toString());
+      expect(r["Priced share"]).toBe(p.dividedBy(total).toString());
+    }
+    const opex: Table = { name: "input:opex", columns: [], rows: [{ Version: "V", FY: "FY1", Division: "D", Amount: "0", Pool: "P" }] };
+    const allocated: Table = { name: "allocated:opex", columns: [], rows: [{ Version: "V", FY: "FY1", Division: "D", Amount: "0", "End point": "E" }] };
+    const charges: Table = { name: "charges", columns: [], rows: [{ Charge: "C", Recovers: "E" }] };
+    const rows = opexShareNode.run({ datasets: { charges }, settings: {}, nodes: { "input:opex": opex, "allocated:opex": allocated } }).rows;
+    expect(rows).toEqual([{ Version: "V", FY: "FY1", Division: "D", "Total opex": "0", "Priced opex": "0", "Priced share": null }]);
+  });
+
+  it("gives priced opex per passenger, nominal and in first-year dollars (covers CALC-OPX-002)", () => {
+    for (const r of result("opex_per_passenger").rows) {
+      const opex = sum(result("opex_share").rows.filter((o) => o.Version === r.Version && o.FY === r.FY).map((o) => String(o["Priced opex"])));
+      const pax = sum(result("input:traffic").rows.filter((t) => t.Version === r.Version && t.FY === r.FY).map((t) => String(t.Passengers)));
+      const index = result("cpi_index").rows.find((c) => c.Version === r.Version && c.FY === r.FY)!["CPI index"];
+      expect(r["Priced opex"]).toBe(opex.toString());
+      expect(r.Passengers).toBe(pax.toString());
+      const per = opex.times(1000).dividedBy(pax);
+      expect(r["Opex per passenger"]).toBe(per.toString());
+      expect(r["Opex per passenger (real)"]).toBe(per.dividedBy(String(index)).toString());
+      expect(r["Priced opex (real)"]).toBe(opex.dividedBy(String(index)).toString());
+    }
+  });
+
+  it("indexes CPI from 1 in the first model year, blank after a year with no CPI (covers CALC-CPI-001)", () => {
+    const base = result("cpi_index").rows.filter((r) => r.Version === "Base");
+    expect(base[0]).toMatchObject({ FY: "FY2026", "CPI index": "1" });
+    expect(base[1]!["CPI index"]).toBe(new Decimal(1).times("1.025").toString());
+    expect(base[2]!["CPI index"]).toBe(new Decimal("1.025").times("1.023").toString());
+    const parameters: Table = {
+      name: "input:parameters",
+      columns: [],
+      rows: [
+        { Version: "V", FY: "All years", Parameter: "WACC", Value: "0.07" },
+        { Version: "V", FY: "FY2", Parameter: "CPI", Value: "0.1" },
+      ],
+    };
+    const timegrid: Table = { name: "timegrid", columns: [], rows: [{ fy: "FY1" }, { fy: "FY2" }, { fy: "FY3" }, { fy: "FY4" }] };
+    const rows = cpiIndexNode.run({ datasets: {}, settings: {}, nodes: { "input:parameters": parameters, timegrid } }).rows;
+    expect(rows.map((r) => r["CPI index"])).toEqual(["1", "1.1", null, null]);
   });
 });

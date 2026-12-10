@@ -7,9 +7,9 @@ import type * as echarts from "echarts";
 import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
-import { aggregate, toCsv } from "../../graphing/aggregate.js";
-import { averagePriceSpec, buildingBlocksData, distinctValues, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
-import { Chart } from "./Chart.js";
+import { aggregate, drillState, toCsv } from "../../graphing/aggregate.js";
+import { averagePriceSpec, buildingBlocksData, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
+import { Chart, SERIES_COLOURS } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
 type Option = echarts.EChartsOption;
@@ -65,6 +65,9 @@ export function withPeriodLabels(starts: { period: string; at: string }[], money
 
 const dollars = (v: number) => `$${v.toFixed(2)}`;
 const INK = "#3d3d3a";
+
+/** Apply several decorations in order. */
+const chain = (...steps: Decorate[]): Decorate => (option, data) => steps.reduce((o, d) => d(o, data), option);
 
 /** Draw the named series as lines over the bars (not stacked), in one colour; `dashed` ones dashed and thinner. */
 export function withLines(lines: { name: string; colour: string; dashed?: boolean; yAxisIndex?: number }[]): Decorate {
@@ -271,6 +274,108 @@ function RequiredRevenue({ results, pick }: { results: Results; pick: VersionPic
   );
 }
 
+// ---------------------------------------------------------------- Opex
+
+/** C09: opex by division, priced only or all, click a bar to drill into the cost structure. */
+function OpexByDivision({ results, pick }: { results: Results; pick: VersionPick }) {
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const [scope, setScope] = useState<"Priced opex" | "All opex">("Priced opex");
+  const [path, setPath] = useState<string[]>([]);
+  const isPriced = scope === "Priced opex";
+  const table = isPriced ? results["allocated:opex"] : results["input:opex"];
+  const spec = useMemo(() => opexSpec(pick, isPriced ? priced : null, path), [pick, isPriced, priced, path]);
+  const { data, error } = useAggregate(table, spec);
+  const state = useMemo(() => {
+    try {
+      return table ? drillState(table, spec) : null;
+    } catch {
+      return null;
+    }
+  }, [table, spec]);
+  const depth = state?.levels ? state.levels.indexOf(state.seriesColumn!) : 0;
+  const onPick = state && !state.atBottom && data ? (name: string) => {
+    const s = data.series.find((x) => x.name === name);
+    setPath([...path.slice(0, depth), s?.group ?? name]);
+  } : undefined;
+  return (
+    <ViewCard
+      title={isPriced ? "Priced opex by division" : "All opex by division"}
+      controls={
+        <>
+          <Pick label="Show" value={scope} options={["Priced opex", "All opex"]} onChange={(v) => setScope(v as typeof scope)} />
+          <span className="crumbs">
+            <button className="link" onClick={() => setPath([])}>All divisions</button>
+            {path.map((m, i) => (
+              <span key={i}> › <button className="link" onClick={() => setPath(path.slice(0, i + 1))}>{m}</button></span>
+            ))}
+            <span className="hint">{state?.atBottom ? " · lowest level" : " · click a bar to drill down"}</span>
+          </span>
+        </>
+      }
+      data={data}
+      error={error}
+      type="stacked"
+      unit={`$000 · ${isPriced ? "opex allocated to priced end points" : "all opex, before allocation"}`}
+      onPick={onPick}
+    />
+  );
+}
+
+const percent = (v: number) => `${(v * 100).toFixed(Math.abs(v) < 0.01 && v !== 0 ? 2 : 1)}%`;
+
+/** Show a 0-1 share as a percentage on the axis and in the tooltip. */
+const asPercent: Decorate = (option) => ({
+  ...option,
+  yAxis: { ...(option.yAxis as object), axisLabel: { formatter: percent } },
+  tooltip: { ...(option.tooltip as object), valueFormatter: (v: unknown) => (v === null || v === undefined ? "–" : percent(Number(v))) },
+}) as Option;
+
+/** C10: priced share of each division's opex over time, from the `opex_share` node. */
+function OpexShare({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results.opex_share;
+  const spec = useMemo(() => opexShareSpec(pick), [pick]);
+  const { data, error } = useAggregate(table, spec);
+  return (
+    <ViewCard
+      title="Priced share of opex"
+      data={data}
+      error={error}
+      type="line"
+      unit="% of each division's opex that reaches priced end points"
+      decorate={asPercent}
+      note="A year with no opex in a division shows a gap. Calculation node opex_share."
+    />
+  );
+}
+
+/** Two value axes: left for $ per passenger, right for $000. */
+const twoAxes: Decorate = (option) => {
+  const left = option.yAxis as object;
+  return { ...option, yAxis: [{ ...left, name: "$ per passenger" }, { ...left, name: "$000", position: "right" }] } as Option;
+};
+
+/** C11: opex per passenger, nominal and in first-year dollars, and priced opex in first-year dollars on the right. */
+function OpexPerPassenger({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results.opex_per_passenger;
+  const { data, error } = useBuilt(() => (table ? opexPerPassengerData(table, pick.version) : null), [table, pick.version]);
+  const decorate = useMemo(
+    () => chain(twoAxes, withLines([{ name: PER_PAX_REAL, colour: SERIES_COLOURS[0]!, dashed: true }, { name: OPEX_REAL, colour: SERIES_COLOURS[1]!, yAxisIndex: 1 }])),
+    [],
+  );
+  return (
+    <ViewCard
+      title="Opex per passenger, nominal and real"
+      data={data}
+      error={error}
+      type="line"
+      unit={`${pick.version} · priced opex · dashed: first-year dollars · right axis: priced opex in first-year $000`}
+      decorate={decorate}
+      fold={false}
+      note="Real values divide by the CPI index, 1 in the first model year (calculation nodes cpi_index and opex_per_passenger)."
+    />
+  );
+}
+
 // ---------------------------------------------------------------- The tab
 
 export function ViewsTab({ results }: { results: Results }) {
@@ -297,6 +402,10 @@ export function ViewsTab({ results }: { results: Results }) {
       <AveragePrice results={results} pick={pick} />
       <h2>Required revenue</h2>
       <RequiredRevenue results={results} pick={pick} />
+      <h2>Opex</h2>
+      <OpexByDivision results={results} pick={pick} />
+      <OpexShare results={results} pick={pick} />
+      <OpexPerPassenger results={results} pick={pick} />
     </div>
   );
 }

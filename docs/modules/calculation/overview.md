@@ -31,6 +31,9 @@ flowchart LR
 | `building_blocks` | `allocated:opex`, `allocated:asset_roll`, `input:parameters` | Revenue requirement and its parts per end point | Step 5 |
 | `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); setting `priceEscalation` | Price path, revenue and requirement per charge and year | Step 5 |
 | `average_price` | `prices` | Average price per passenger: passenger-charge revenue over passengers, by version and year | Charts (#42) |
+| `cpi_index` | `input:parameters` (CPI), `timegrid` | CPI index, 1 in the first model year, by version and year | Charts (#48) |
+| `opex_share` | dataset `charges`, `input:opex`, `allocated:opex` | Total and priced opex and the priced share, by version, year and division | Charts (#48) |
+| `opex_per_passenger` | `opex_share`, `input:traffic`, `cpi_index` | Priced opex per passenger, nominal and in first-year dollars | Charts (#48) |
 
 Money is in $000 throughout; prices are in dollars per unit of the charge's basis (passenger, tonne MCTOW, movement).
 The pricing chain runs for each version that has a WACC (Actuals has none, so it is not priced).

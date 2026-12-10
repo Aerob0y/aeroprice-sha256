@@ -86,3 +86,39 @@ export function buildingBlocksData(table: Table, pick: VersionPick, endPoints: s
   if (pick.baseline && pick.baseline !== pick.version) parts.push({ name: `${REQUIREMENT} (${pick.baseline})`, data: one(REQUIREMENT, pick.baseline) });
   return combine(parts, "Building block");
 }
+
+/** C09: opex by FY split by the cost structure (Division, then drill down), all opex or only priced opex. */
+export function opexSpec(pick: VersionPick, priced: string[] | null, path: string[]): ChartSpec {
+  return spec({
+    title: priced ? "Priced opex" : "All opex",
+    node: priced ? "allocated:opex" : "input:opex",
+    measure: "Amount",
+    x: "FY",
+    series: null,
+    type: "stacked",
+    drill: { hierarchy: "Cost structure", path },
+    filters: { Version: versionFilter(pick), ...(priced ? { "End point": priced } : {}) },
+  });
+}
+
+/** C10: the priced share of each division's opex, from the `opex_share` node, one line per division. */
+export function opexShareSpec(pick: VersionPick): ChartSpec {
+  return spec({ title: "Priced share of opex", node: "opex_share", measure: "Priced share", x: "FY", series: "Division", filters: { Version: versionFilter(pick) } });
+}
+
+export const PER_PAX = "Opex per passenger";
+export const PER_PAX_REAL = "Opex per passenger (first-year $)";
+export const OPEX_REAL = "Priced opex (first-year $)";
+
+/** C11: from the `opex_per_passenger` node for the chosen version: nominal and real opex per passenger, and real priced opex. */
+export function opexPerPassengerData(table: Table, version: string): ChartData {
+  const one = (measure: string) => aggregate(table, spec({ title: "Opex per passenger", node: table.name, measure, x: "FY", series: null, filters: { Version: [version] } }));
+  return combine(
+    [
+      { name: PER_PAX, data: one("Opex per passenger") },
+      { name: PER_PAX_REAL, data: one("Opex per passenger (real)") },
+      { name: OPEX_REAL, data: one("Priced opex (real)") },
+    ],
+    null,
+  );
+}

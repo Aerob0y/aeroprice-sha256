@@ -6,7 +6,9 @@ import { ASSET_ROLL, assetRollNode } from "./nodes/assetRoll.js";
 import { averagePriceNode } from "./nodes/averagePrice.js";
 import { buildingBlocksNode } from "./nodes/buildingBlocks.js";
 import { chargeVolumesNode } from "./nodes/chargeVolumes.js";
+import { cpiIndexNode } from "./nodes/cpiIndex.js";
 import { inputNodes } from "./nodes/inputs.js";
+import { opexPerPassengerNode, opexShareNode } from "./nodes/opexMeasures.js";
 import { periodsNode } from "./nodes/periods.js";
 import { pricesNode } from "./nodes/prices.js";
 import { timegrid } from "./nodes/timegrid.js";
@@ -39,7 +41,7 @@ export function modelNodes(datasets: Readonly<Record<string, Table>>): CalcNode[
   const pricing = allocation && has(datasets.parameters, "Parameter", "Value") && has(datasets.assets, "Asset ID", "Opening book value") && has(datasets.asset_classes, "Life years") && has(datasets.capex, "Amount", "Commissioning date") && has(datasets.opex, "Amount", "Pool");
   if (pricing) {
     nodes.push(assetRollNode, allocatedNode(ASSET_ROLL, ASSET_ROLL), buildingBlocksNode);
-    if (charges) nodes.push(periodsNode, pricesNode, averagePriceNode);
+    if (charges) nodes.push(periodsNode, pricesNode, averagePriceNode, cpiIndexNode, opexShareNode, opexPerPassengerNode);
   }
   return nodes;
 }

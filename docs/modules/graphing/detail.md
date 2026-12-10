@@ -42,3 +42,16 @@ How they are built:
   significant digits (see above).
 - Only the chosen version's blocks are stacked; the baseline is shown as its requirement line only, so two stacks
   never sit on top of each other.
+
+### Opex (C09, C10, C11; #48)
+
+- **Opex by division** has a Priced / All switch: priced reads `allocated:opex` filtered to priced end points, all
+  reads `input:opex` (before allocation). Click a bar to drill Division > Department > Cost centre; the crumbs go back.
+  Priced plus unpriced allocated opex equals all opex every year (checked in the tests on Southlake Base).
+- The ratios are calculation nodes: `opex_share` (priced share by division) and `opex_per_passenger`, with the CPI
+  index in its own node `cpi_index` so other charts (today's dollars, C25) can reuse it.
+- "Passengers" for opex per passenger is all traffic passengers of the version (`input:traffic`), not only the
+  passengers the passenger charges are levied on; the two are the same on Southlake.
+- "First-year dollars" means the first model year (`firstFY`), where the index is 1. The catalogue says "the first
+  year shown"; the view shows every model year, so the two agree until a year range option (C25) exists.
+- Opex per passenger shows the chosen version only (no baseline), so the chart keeps three lines.
