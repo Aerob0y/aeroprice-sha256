@@ -26,7 +26,7 @@ flowchart LR
 | `allocated:<dataset>` | `input:<dataset>`, `allocation` | Costs spread along their pool's routes | Step 4 |
 | `charge_volumes` | dataset `charges`, node `input:traffic` | Volume each charge is levied on | Step 4 |
 | `periods` | settings `firstFY`, `lastFY`, `pricingPeriods`, `cashFlowTiming` | Each year's pricing period, year in period, discount years | Step 5 |
-| `asset_roll` | `input:assets`, `input:asset_classes`, `input:capex`, `input:parameters`; setting `firstYearDepreciation` | Opening, additions, revaluation, depreciation, disposals, closing per asset line | Step 5 |
+| `asset_roll` | `input:assets`, `input:asset_classes`, `input:capex`, `input:parameters`; setting `firstYearDepreciation` | Opening, additions, revaluation, depreciation, disposals, closing and carried forward from straight line per asset line, under each version's asset charge profile | Step 5 |
 | `allocated:asset_roll` | `asset_roll`, `allocation` | Asset values spread to end points | Step 5 |
 | `building_blocks` | `allocated:opex`, `allocated:asset_roll`, `input:parameters` | Revenue requirement and its parts per end point | Step 5 |
 | `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); setting `priceEscalation` | Price path, revenue and requirement per charge and year | Step 5 |

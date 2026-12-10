@@ -168,3 +168,91 @@ describe("CPI across the horizon", () => {
     expect(engine.run(state).errors[ASSET_ROLL]).toMatch(/no CPI for Base, FY2032/);
   });
 });
+
+describe("asset charge profiles", () => {
+  const P = (name: string, value: string): Row => ({ Version: "Base", FY: "All years", Parameter: name, Value: value });
+  const capex = [capexRow("Overlay", "Runway", "400", "2028-06-30")];
+  const existing: Row = { "Asset ID": "R1", "Class group": "Airfield", "Asset class": "Runway", Pool: "Airfield", "Opening book value": "300", "Remaining life years": 3, "Disposal date": null };
+  const r = d("0.08");
+  /** The mid-year charge of each full year, from the roll: (opening (1+r) - closing) / sqrt(1+r). */
+  const charges = (rows: Table["rows"], asset: string) =>
+    rows.filter((x) => x.Asset === asset && !d(x.Opening).isZero()).map((x) => d(x.Opening).times(r.plus(1)).minus(d(x.Closing)).dividedBy(r.plus(1).sqrt()));
+
+  it("reads the profile and its options from undated parameters per version, with straight line by default (covers CALC-AST-009)", async () => {
+    const { profileOptions } = await import("../src/calc/assetProfiles.js");
+    const opts = (extra: Row[]) => profileOptions(parameterLookup(params(extra)), "Base", "All years");
+    expect(opts([])).toMatchObject({ profile: "Straight", existing: false, recut: true, indexCpi: false, from: null });
+    expect(opts([P("Asset profile: Indexed", "1"), P("Asset profile index: CPI", "1"), P("Asset profile from", "2030"), P("Asset profile recut", "0")])).toMatchObject({ profile: "Indexed", indexCpi: true, from: 2030, recut: false });
+    expect(opts([P("Asset profile: Level", "1"), P("Asset profile: Tilted", "0")]).profile).toBe("Level");
+    expect(() => opts([P("Asset profile: Level", "1"), P("Asset profile: Tilted", "1")])).toThrow(/more than one asset profile/);
+    expect(() => opts([P("Asset profile index: CPI x units", "1")])).toThrow(/not built yet/);
+    expect(() => opts([P("Asset profile: Level", "2")])).toThrow(/must be 1 or 0/);
+    expect(() => roll({ capex, params: params([{ ...P("Asset profile: Level", "1"), FY: "FY2030" }]) })).toThrow(/must be undated/);
+  });
+
+  it("tilts depreciation to grow by g a year, and gives straight line exactly at g = 0 (covers CALC-AST-010)", () => {
+    const rows = roll({ capex, params: params([P("Asset profile: Tilted", "1"), P("Asset profile growth", "0.05")]) });
+    const dep = rows.filter((x) => x.Asset === "Overlay" && x.FY !== "FY2028").map((x) => d(x.Depreciation));
+    // Commission-style tilted depreciation: first year 400 g / ((1+g)^4 - 1), then x (1+g) a year.
+    expect(dep[0]!.minus(d(400).times("0.05").dividedBy(d("1.05").pow(4).minus(1))).abs().lt("1e-25")).toBe(true);
+    for (let i = 1; i < dep.length; i++) expect(dep[i]!.dividedBy(dep[i - 1]!).minus("1.05").abs().lt("1e-25")).toBe(true);
+    expect(sum(rows.filter((x) => x.Asset === "Overlay"), "Depreciation").minus(400).abs().lt("1e-25")).toBe(true);
+    // g = 0 on the whole Southlake register (existing assets too) equals straight line to 1e-8 on every line.
+    const base = southlakeState();
+    const zero = structuredClone(base);
+    const wacc = zero.datasets.parameters!.rows.find((x) => x.Version === "Base" && x.Parameter === "WACC")!;
+    for (const [n, v] of [["Asset profile: Tilted", "1"], ["Asset profile growth", "0"], ["Asset profile existing assets", "1"]] as [string, string][]) zero.datasets.parameters!.rows.push({ ...wacc, Parameter: n, Value: v });
+    const run = (s: typeof base) => { const e = new Engine(modelNodes(s.datasets)); expect(e.run(s).errors).toEqual({}); return e.result(ASSET_ROLL).rows; };
+    const a = run(base);
+    const b = run(zero);
+    expect(b).toHaveLength(a.length);
+    a.forEach((x, i) => {
+      for (const c of ["Depreciation", "Closing"]) expect(d(x[c]).minus(d(b[i]![c])).abs().lt("1e-8")).toBe(true);
+      expect(b[i]!["Carried forward"]).toBe("0");
+    });
+  });
+
+  it("sets level and indexed charges whose PV at WACC equals the asset value and that match the Commission tilted annuity (covers CALC-AST-011)", () => {
+    for (const [extra, alpha] of [
+      [[P("Asset profile: Level", "1")], "0"],
+      [[P("Asset profile: Indexed", "1"), P("Asset profile growth", "0.03")], "0.03"],
+      [[P("Asset profile: Indexed", "1"), P("Asset profile index: CPI", "1")], "0.02"],
+    ] as [Row[], string][]) {
+      const rows = roll({ capex, params: params(extra) });
+      const c = charges(rows, "Overlay");
+      expect(c).toHaveLength(4);
+      const pv = c.reduce((s, x, k) => s.plus(x.dividedBy(r.plus(1).pow(k + 0.5))), new Decimal(0));
+      expect(pv.minus(400).abs().lt("1e-20"), alpha).toBe(true);
+      const a = d(alpha);
+      const ta = (t: number) => d(400).times(r.minus(a)).times(a.plus(1).pow(t - 1)).dividedBy(new Decimal(1).minus(a.plus(1).dividedBy(r.plus(1)).pow(4)));
+      c.forEach((x, k) => expect(x.times(r.plus(1).sqrt()).minus(ta(k + 1)).abs().lt("1e-20"), `${alpha} year ${k + 1}`).toBe(true));
+      expect(rows.filter((x) => x.Asset === "Overlay").at(-1)!.Closing).toBe("0");
+      // Fixing the charge in its first year gives the same path while the WACC does not change.
+      const never = charges(roll({ capex, params: params([...extra, P("Asset profile recut", "0")]) }), "Overlay");
+      never.forEach((x, k) => expect(x.minus(c[k]!).abs().lt("1e-20")).toBe(true));
+    }
+    // New capex only by default; existing assets too when asked; straight line before the first profiled year.
+    const level = (extra: Row[]) => roll({ assets: [existing], capex, params: params([P("Asset profile: Level", "1"), ...extra]) });
+    expect(line(level([]), "R1")).toEqual(line(roll({ assets: [existing], capex }), "R1"));
+    expect(line(level([P("Asset profile existing assets", "1")]), "R1")).not.toEqual(line(roll({ assets: [existing], capex }), "R1"));
+    const late = level([P("Asset profile from", "2031")]);
+    expect(line(late, "Overlay").slice(0, 3)).toEqual(line(roll({ capex }), "Overlay").slice(0, 3));
+    expect(line(late, "Overlay").at(-1)![4]).toBe("0");
+    // Half a year in the commissioning year still ends at zero, and a WACC change with no re-cut writes off the rest at the end.
+    for (const settings of [{ firstYearDepreciation: "half-year" }, { firstYearDepreciation: "full-year" }]) {
+      expect(roll({ capex, settings, params: params([P("Asset profile: Level", "1")]) }).filter((x) => x.Asset === "Overlay").at(-1)!.Closing).toBe("0");
+    }
+    const moved = roll({ capex, params: params([P("Asset profile: Level", "1"), P("Asset profile recut", "0"), { Version: "Base", FY: "FY2031", Parameter: "WACC", Value: "0.1" }]) });
+    expect(moved.filter((x) => x.Asset === "Overlay").at(-1)!.Closing).toBe("0");
+  });
+
+  it("shows the RAB carried forward from straight line as closing under the profile minus closing under straight line (covers CALC-AST-012)", () => {
+    const straight = roll({ capex });
+    const level = roll({ capex, params: params([P("Asset profile: Level", "1")]) });
+    expect(straight.every((x) => x["Carried forward"] === "0")).toBe(true);
+    level.filter((x) => x.Asset === "Overlay").forEach((x, i) => {
+      expect(d(x["Carried forward"]).equals(d(x.Closing).minus(d(straight[i]!.Closing)))).toBe(true);
+    });
+    expect(d(level.find((x) => x.FY === "FY2029")!["Carried forward"]).gt(0)).toBe(true);
+  });
+});

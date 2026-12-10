@@ -116,3 +116,38 @@ Choice made: the switch is by **pool**, the Pool attribute each asset and capex 
 The roll-forward runs per line before allocation, and an end point usually receives parts of several pools, so a
 per-end-point switch would need revaluation to move after allocation. Pools are where development-charge assets
 would be kept apart, so a pool switch covers the example in the issue.
+
+**Asset charge profiles.** How a line's value is recovered over its remaining life, chosen per version with
+undated parameter rows (a child version inherits them and can override any one):
+
+| Parameter | Value | Meaning |
+| --- | --- | --- |
+| `Asset profile: Straight` / `Tilted` / `Level` / `Indexed` | 1 picks it, 0 does not | none at 1 = Straight |
+| `Asset profile growth` | rate, default 0 | Tilted: depreciation growth g; Indexed: charge growth |
+| `Asset profile index: CPI` | 1 or 0 (default) | Indexed: grow the charge by each year's CPI instead of the growth |
+| `Asset profile existing assets` | 1 or 0 (default) | also profile existing assets over their remaining life |
+| `Asset profile recut` | 1 (default) or 0 | re-cut the annuity every year from the value left at that year's WACC, or fix it in its first year |
+| `Asset profile from` | a year such as 2030 | first financial year profiled; straight line before |
+
+- **Tilted**: depreciation = value x years / S, S = ((1 + g)^m - 1) / g, m the remaining life (straight line at
+  g = 0). Depreciation then grows by g a year and the total is the value.
+- **Level and Indexed**: an annuity. F = sum of p_k G_k (1 + r)^-T_k over the remaining life split into this year's
+  part (p_0: 1, or 0.5 in a half-year commissioning year), whole years and any final part year, with mid-points T_k
+  and index G_k. Charge C = V / F, closing = V (1 + r)^p_0 - C p_0 (1 + r)^(p_0 / 2), depreciation balances. V is
+  the opening value plus any additions depreciated this year; revaluation is not added to V but taken out through
+  depreciation, so the building block (depreciation - revaluation + WACC x opening) stays the annuity charge. With an
+  index, depreciation can be negative early on. CPI beyond the model horizon holds the last model year's rate.
+- With recut 0, the charge set in the line's first profiled year is kept (indexed), the value rolls at each year's
+  WACC, and the last year of life writes off what is left.
+- **Carried forward** (an `asset_roll` column) = closing under the profile - closing the line would have under
+  straight line with the same convention and revaluation. It is 0 under Straight.
+
+Choices made:
+
+- Profile options are undated (a dated row is an error): a profile changing part way through an asset's life is
+  better expressed with `Asset profile from`.
+- "CPI x the asset's own volume growth" is not built. It needs a decision on which units pay for a pool's assets
+  (the charges recovering its end points have different bases, and a year with no volume, such as turboprop in
+  FY2031, makes growth undefined). Asking for it stops the run with "not built yet".
+- aeroprice has one asset book, so the profile changes the pricing RAB, and also tax depreciation (which equals
+  regulatory depreciation in aeroprice today).

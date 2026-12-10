@@ -372,7 +372,8 @@ vintages, opex, tax and uneven volume growth all sit outside it, so it still doe
 passenger. Section 11 is the exact method at till level. Use asset-level profiles for presentation or policy reasons
 (e.g. recover a new terminal level in real terms), not to get a flat price.
 
-**aeroprice today.** Straight line only (CALC-AST-001/002). STATUS step 5 lists "tilt switches".
+**aeroprice today.** Straight, Tilted, Level and Indexed (fixed or CPI) profiles per version through `Asset profile`
+parameters, with "carried forward from straight line" (CALC-AST-009 to 012). CPI x units is not built yet.
 
 ---
 

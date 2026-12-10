@@ -23,11 +23,12 @@
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
+import { annuityClosing, annuityFactor, profileOptions, straightLine, tilted } from "../assetProfiles.js";
 import { Decimal } from "../decimal.js";
 import { parameterLookup, type Parameters } from "../parameters.js";
 import { intSetting, stringSetting } from "../settings.js";
 import { financialYearOf, fyLabel } from "../time.js";
-import { inputNodeId } from "./inputs.js";
+import { ALL_YEARS, inputNodeId } from "./inputs.js";
 
 export const ASSET_ROLL = "asset_roll";
 const ZERO = new Decimal(0);
@@ -74,7 +75,7 @@ const dec = (v: unknown) => (v === null || v === undefined || v === "" ? ZERO : 
 
 export const assetRollNode: CalcNode = {
   id: ASSET_ROLL,
-  version: 3,
+  version: 4,
   reads: {
     datasets: [],
     settings: ["firstFY", "lastFY", "yearEndMonth", "firstYearDepreciation"],
@@ -89,6 +90,11 @@ export const assetRollNode: CalcNode = {
       throw new Error(`Setting firstYearDepreciation must be one of ${FIRST_YEAR_CONVENTIONS.join(", ")}, got ${convention}`);
     }
     const params = parameterLookup(nodes[inputNodeId("parameters")]!);
+    for (const p of nodes[inputNodeId("parameters")]!.rows) {
+      if (String(p.Parameter).startsWith("Asset profile") && (p.FY ?? ALL_YEARS) !== ALL_YEARS) {
+        throw new Error(`parameters: ${String(p.Parameter)} (${String(p.Version)}, ${String(p.FY)}) must be undated; asset profile options apply to every year`);
+      }
+    }
     const classes = new Map<string, { life: number | null; depreciates: boolean; revalued: boolean }>();
     for (const c of nodes[inputNodeId("asset_classes")]!.rows) {
       const life = c["Life years"] === null || c["Life years"] === undefined ? null : Number(c["Life years"]);
@@ -163,25 +169,59 @@ export const assetRollNode: CalcNode = {
       const mine = [...lines, ...[...capex.values()].filter((l) => l.version === version)];
       if (mine.some((l) => l.revalued)) for (let fy = first; fy <= last; fy++) params.need(version, fyLabel(fy), "CPI");
       const revalues = (pool: string | null, fy: number) => revaluationApplies(params, version, fyLabel(fy), pool);
+      const opts = profileOptions(params, version, ALL_YEARS);
+      const cpiOf = (fy: number) => params.need(version, fyLabel(Math.min(fy, last)), "CPI");
+      /** Growth of an indexed charge from year fy-1 to fy (CPI beyond the horizon holds the last model year's). */
+      const step = (fy: number) => (opts.profile !== "Indexed" ? ZERO : opts.indexCpi ? cpiOf(fy) : opts.growth);
       for (const l of mine) {
         let opening = l.opening;
+        // The same line under straight line, for "Carried forward".
+        let slOpening = l.opening;
         // Remaining life at the start of the year being rolled.
         let remaining = l.life === null ? null : new Decimal(l.life);
+        // A charge fixed in its first year (recut never): the charge a year and its index since then.
+        let fixed: { charge: Decimal; index: Decimal } | null = null;
+        const inScope = opts.profile !== "Straight" && (l.source === "Capital plan" || opts.existing);
         for (let fy = first; fy <= last; fy++) {
           if (l.disposedIn !== null && fy > l.disposedIn) break;
           const additions = fy === l.addedIn ? l.added : ZERO;
-          const revaluation = l.revalued && !opening.isZero() && revalues(l.pool, fy) ? opening.times(params.need(version, fyLabel(fy), "CPI")) : ZERO;
+          const revalue = l.revalued && revalues(l.pool, fy);
+          const revaluation = revalue && !opening.isZero() ? opening.times(params.need(version, fyLabel(fy), "CPI")) : ZERO;
+          const slRevaluation = revalue && !slOpening.isZero() ? slOpening.times(params.need(version, fyLabel(fy), "CPI")) : ZERO;
           let depreciation = ZERO;
+          let slDepreciation = ZERO;
           if (remaining !== null && fy >= l.lifeFrom) {
             const years = fy === l.lifeFrom ? l.firstFraction : ONE;
-            const value = opening.plus(revaluation).plus(fy === l.addedIn ? additions : ZERO);
-            if (remaining.gt(ZERO)) depreciation = years.gte(remaining) ? value : years.equals(ONE) ? value.dividedBy(remaining) : value.times(years).dividedBy(remaining);
+            const counted = fy === l.addedIn ? additions : ZERO;
+            const value = opening.plus(revaluation).plus(counted);
+            slDepreciation = straightLine(slOpening.plus(slRevaluation).plus(counted), years, remaining);
+            const profiled = inScope && remaining.gt(ZERO) && (opts.from === null || fy >= opts.from);
+            if (!profiled || years.gte(remaining)) {
+              depreciation = straightLine(value, years, remaining);
+            } else if (opts.profile === "Tilted") {
+              depreciation = tilted(value, years, remaining, opts.growth);
+            } else {
+              const r = params.need(version, fyLabel(fy), "WACC");
+              const base = opening.plus(counted);
+              let charge: Decimal;
+              if (opts.recut || fixed === null) {
+                charge = base.dividedBy(annuityFactor(remaining, years, r, (k) => step(fy + k)));
+                if (!opts.recut) fixed = { charge, index: ONE };
+              } else {
+                fixed.index = fixed.index.times(ONE.plus(step(fy)));
+                charge = fixed.charge.times(fixed.index);
+              }
+              depreciation = value.minus(annuityClosing(base, charge, years, r));
+            }
             remaining = remaining.minus(years);
           }
           let closing = opening.plus(additions).plus(revaluation).minus(depreciation);
           const disposals = fy === l.disposedIn ? closing : ZERO;
           closing = closing.minus(disposals);
-          if (!(opening.isZero() && additions.isZero() && closing.isZero() && disposals.isZero())) {
+          let slClosing = slOpening.plus(additions).plus(slRevaluation).minus(slDepreciation);
+          if (fy === l.disposedIn) slClosing = ZERO;
+          const carried = closing.minus(slClosing);
+          if (!(opening.isZero() && additions.isZero() && closing.isZero() && disposals.isZero() && carried.isZero())) {
             rows.push({
               Version: version,
               FY: fyLabel(fy),
@@ -196,9 +236,11 @@ export const assetRollNode: CalcNode = {
               Depreciation: depreciation.toString(),
               Disposals: disposals.toString(),
               Closing: closing.toString(),
+              "Carried forward": carried.toString(),
             });
           }
           opening = closing;
+          slOpening = slClosing;
         }
       }
     }
@@ -219,6 +261,7 @@ export const assetRollNode: CalcNode = {
         money("Revaluation"),
         money("Depreciation"),
         money("Disposals"),
+        money("Carried forward"),
       ],
       rows,
       hierarchies: [{ name: "Asset classes", levels: ["Class group", "Asset class"] }],
