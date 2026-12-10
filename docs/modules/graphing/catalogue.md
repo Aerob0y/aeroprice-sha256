@@ -50,6 +50,8 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 | [C22](#c22-options-side-by-side) | Options side by side | Depreciation | Step 5 tilt switches | High |
 | [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Step 5 | Medium |
 | [C24](#c24-irr-against-wacc) | IRR against WACC | ComCom | Step 6 | High |
+| [C25](#c25-chart-options-filter-and-compare) | Chart options: filter and compare | Every chart | Now | High |
+| [C26](#c26-download-image) | Download image | Every chart | Now | High |
 
 Left out on purpose: interest-rate history (needs an outside data file), the formula-map picture and model-flow
 diagrams (a separate feature, not a chart), the 2x2 slot picker itself (a UI layout, see C00 below), and client-only
@@ -409,6 +411,61 @@ Proposed rules:
   - GRC-24a The engine-timing IRR SHALL equal the WACC to 0.001 percentage points for every period.
 - **Needs**: step 6.
 - **Source**: older engine `pricing/comcom.py` and `docs/plans/comcom-view.md` (a table there; a chart is new).
+
+## Every chart: filter and download
+
+These two come from the CSV charts site (csv.co.nz/nz), not the older engine. Michael asked for charts to filter and
+download the way those do.
+
+### C25. Chart options: filter and compare
+
+- **Shows**: the same chart, narrowed to what the reader wants, without opening the chart builder.
+- **Form**: a "Chart options" panel above each chart (open by default on wide screens, closed on phones), holding:
+  - **Series picker**: a drop-down button "Series: <first> ▾" with a tick box per series, up to 7 ticked; at least one
+    always stays ticked (its box disabled). The first ticked series sets the left axis; a series in another unit goes
+    on a right axis, each axis titled with its unit and coloured like its first line.
+  - **Version picker**: the same pattern for versions (with #4: one series per version, never summed).
+  - **Years**: from and to financial year, and a range slider under the x axis; zoom by drag stays.
+  - **Show as index from**: a tick box and a year; when on, every series is divided by its value in that year (=100).
+  - **Today's dollars**: a tick box that divides money by the CPI index (C11's index; first year shown = 1).
+  - **Axis range**: Auto, or start at zero.
+  - **Show legend**: a tick box.
+  - **Compare**: opens a second copy of the chart beside the first with its own options; "Link years" keeps their
+    year ranges together.
+  - The panel's summary line names the current pick ("Chart options: Base, Board · FY2027-FY2035").
+- **Rules**:
+  - GRC-25a The series picker SHALL keep at least one series ticked and at most seven.
+  - GRC-25b "Show as index from" SHALL divide each series by its own value in the chosen year, and a series with no
+    value or zero in that year SHALL be left out with a note.
+  - GRC-25c The chosen options SHALL be saved with the chart (ChartSpec) and in the page address, so a link or saved
+    file opens the chart as it was.
+- **Needs**: Now. Contract change to `ChartSpec` (filters exist; add years, index year, real, axis, legend). Index and
+  today's dollars are display transforms of the chart's own sums; the CPI index comes from a calc node.
+- **Source**: csv.co.nz/nz chart options (`pick.js`, `index_compare.js`).
+
+### C26. Download image
+
+- **Shows**: a picture of the chart ready for a slide, report or post, that says what it is without the app around it.
+- **Form**: a "Download image" button under each chart that opens a small form:
+  - **Format**: PNG or SVG.
+  - **Size**: 1600 × 900 (slides), 1200 × 750 (chart library), 800 × 600 (article 4:3), 900 × 600 (article 3:2),
+    1200 × 1200 (square), 1200 × 627 (landscape post), or Custom (width and height, 100 to 8000 px).
+  - **Sharpness**: 1×, 2× (default), 3×; PNG only.
+  - **Clean**: on by default, hides the zoom slider and toolbar in the image.
+  - **Save image**, with a status line ("Preparing image…", "Image saved.").
+  - Beside it, **Download data (CSV)** for exactly what is drawn (GRA-003).
+- **Rules**:
+  - GRC-26a The image SHALL be drawn from a hidden copy of the chart at the chosen size, so the chart on the page does
+    not change.
+  - GRC-26b The image SHALL have a white background, the title, a subtitle built from the chart's state (unit,
+    versions, drill path, filters, index year, today's dollars), the current zoom range, and a source line at the
+    bottom ("Source: aeroprice, <file name>, engine <version>, <date>").
+  - GRC-26c Fonts and margins SHALL scale with the preset size so text stays readable at 800 × 600 and does not look
+    small at 1600 × 900; a long subtitle SHALL wrap rather than run off the edge.
+  - GRC-26d The file name SHALL be the chart title, the shown series and the date, in lower case with hyphens
+    (`capex-by-project-base-board-2026-12-10.png`).
+- **Needs**: Now. ECharts `getDataURL` / `renderToSVGString` on a hidden instance gives PNG and SVG. Extends #7.
+- **Source**: csv.co.nz/nz "Download image" (`export_options.js`).
 
 ---
 
