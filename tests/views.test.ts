@@ -10,7 +10,7 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
 import { cpiIndexNode } from "../src/calc/nodes/cpiIndex.js";
 import { opexShareNode } from "../src/calc/nodes/opexMeasures.js";
 import { textOn, withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
@@ -277,5 +277,58 @@ describe("capex views", () => {
     const land = data.categories.indexOf("3.1.01 Land purchase");
     const pricedLand = sum(result("allocated:capex").rows.filter((r) => r.Version === "Base" && r.Project === "3.1.01 Land purchase" && priced.includes(String(r["End point"]))).map((r) => String(r.Amount)));
     expect(new Decimal(data.series[1]!.values[land]!).toString()).toBe(pricedLand.toString());
+  });
+});
+
+describe("asset views", () => {
+  const priced = pricedEndPoints(result("prices"));
+
+  it("rolls opening plus additions and revaluation less depreciation and disposals to closing in every year (covers GRA-AST-001)", () => {
+    for (const [table, ends] of [[result("asset_roll"), null], [result("allocated:asset_roll"), priced]] as const) {
+      const data = assetRollData(table, BASE_BOARD, ends);
+      expect(data.series.map((s) => s.name)).toEqual([...ROLL_UP, ...ROLL_DOWN, OPENING, CLOSING, `${CLOSING} (Board)`]);
+      expect(data.categories).toEqual(["FY2026", "FY2027", "FY2028", "FY2029", "FY2030", "FY2031", "FY2032"]);
+      data.categories.forEach((fy, i) => {
+        const moved = sum([OPENING, ...ROLL_UP, ...ROLL_DOWN].map((m) => valueAt(data, m, fy)));
+        expect(moved.minus(valueAt(data, CLOSING, fy)!).abs().lt("1e-9")).toBe(true);
+        // All assets: each year opens at last year's close. (Allocated: shares can change between years, so not here.)
+        if (i > 0 && ends === null) expect(new Decimal(valueAt(data, OPENING, fy)!).minus(data.series.find((s) => s.name === CLOSING)!.values[i - 1]!).abs().lt("1e-9")).toBe(true);
+      });
+      // Depreciation and disposals are drawn below zero; additions and revaluation are not.
+      for (const m of ROLL_DOWN) expect(data.series.find((s) => s.name === m)!.values.every((v) => v === null || Number(v) <= 0)).toBe(true);
+      expect(data.series.find((s) => s.name === "Additions")!.values.some((v) => Number(v) > 0)).toBe(true);
+    }
+    const direct = sum(result("asset_roll").rows.filter((r) => r.Version === "Board" && r.FY === "FY2031").map((r) => String(r.Closing)));
+    const board = assetRollData(result("asset_roll"), BASE_BOARD, null);
+    expect(new Decimal(valueAt(board, `${CLOSING} (Board)`, "FY2031")!).minus(direct).abs().lt("1e-9")).toBe(true);
+    // The closing line goes on its own axis only when it is more than five times the tallest stack.
+    const two = (line: string, bar: string): ChartData => ({ categories: ["A"], series: [{ name: "Bar", values: [bar] }, { name: "Line", values: [line] }], seriesColumn: null, versions: null });
+    expect(needsOwnAxis(two("600", "100"), ["Line"])).toBe(true);
+    expect(needsOwnAxis(two("400", "-100"), ["Line"])).toBe(false);
+  });
+
+  it("puts every capital-plan row into one New capex series, whatever its class, only when asked (covers GRA-AST-002)", () => {
+    const roll = result("asset_roll");
+    const pick = { version: "Base", baseline: null };
+    const within = aggregate(assetClassTable(roll, false), assetClassSpec(pick, null, []));
+    const apart = aggregate(assetClassTable(roll, true), assetClassSpec(pick, null, []));
+    expect(within.seriesColumn).toBe("Class group");
+    expect(within.series.map((s) => s.name)).not.toContain(NEW_CAPEX);
+    expect(apart.series.map((s) => s.name)).toContain(NEW_CAPEX);
+    const capexClosing = (fy: string) => sum(roll.rows.filter((r) => r.Version === "Base" && r.FY === fy && r.Source === "Capital plan").map((r) => String(r.Closing)));
+    for (const fy of apart.categories) {
+      expect(new Decimal(valueAt(apart, NEW_CAPEX, fy) ?? "0").minus(capexClosing(fy)).abs().lt("1e-9")).toBe(true);
+      // Moving new capex out of its class changes the split, never the total.
+      expect(sum(apart.series.map((s) => s.values[apart.categories.indexOf(fy)])).minus(sum(within.series.map((s) => s.values[within.categories.indexOf(fy)]))).abs().lt("1e-9")).toBe(true);
+    }
+    // Drilling into New capex keeps it one series; drilling into a class group shows its existing classes only.
+    expect(aggregate(assetClassTable(roll, true), assetClassSpec(pick, null, [NEW_CAPEX])).series.map((s) => s.name)).toEqual([NEW_CAPEX]);
+    const buildings = aggregate(assetClassTable(roll, true), assetClassSpec(pick, null, ["Buildings"]));
+    expect(buildings.seriesColumn).toBe("Asset class");
+    expect(buildings.series.map((s) => s.name)).not.toContain(NEW_CAPEX);
+    // The priced variant reads the allocated asset base of priced end points.
+    const pricedData = aggregate(assetClassTable(result("allocated:asset_roll"), true), assetClassSpec(pick, priced, []));
+    const direct = sum(result("allocated:asset_roll").rows.filter((r) => r.Version === "Base" && r.FY === "FY2030" && priced.includes(String(r["End point"]))).map((r) => String(r.Closing)));
+    expect(sum(pricedData.series.map((s) => s.values[pricedData.categories.indexOf("FY2030")])).minus(direct).abs().lt("1e-9")).toBe(true);
   });
 });

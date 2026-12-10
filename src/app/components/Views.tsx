@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
-import { averagePriceSpec, buildingBlocksData, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
+import { assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
 import { Chart, SERIES_COLOURS } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
@@ -500,6 +500,103 @@ function LargestProjects({ results, pick }: { results: Results; pick: VersionPic
   );
 }
 
+// ---------------------------------------------------------------- Assets
+
+/** Keep the named series in the data (numbers, CSV, tooltip) but do not draw them or list them in the legend. */
+export function withHidden(names: string[]): Decorate {
+  return (option, data) => {
+    const series = seriesList(option).map((s) =>
+      names.includes(String(s.name)) ? { ...s, type: "line", stack: undefined, symbol: "none", showSymbol: false, lineStyle: { opacity: 0 }, itemStyle: { opacity: 0 }, silent: true } : s,
+    );
+    const legend = { ...(option.legend as object), data: data.series.map((s) => s.name).filter((n) => !names.includes(n)) };
+    return { ...option, series, legend } as Option;
+  };
+}
+
+const PRICED_SCOPE = "Priced end points";
+const ALL_ASSETS = "All assets";
+
+/** C15: why the asset base moves: additions and revaluation up, depreciation and disposals down, closing as a line. */
+function AssetRoll({ results, pick }: { results: Results; pick: VersionPick }) {
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const [scope, setScope] = useState(ALL_ASSETS);
+  const isPriced = scope === PRICED_SCOPE;
+  const table = isPriced ? results["allocated:asset_roll"] : results.asset_roll;
+  const { data, error } = useBuilt(() => (table ? assetRollData(table, pick, isPriced ? priced : null) : null), [table, pick, isPriced, priced]);
+  const baseClosing = pick.baseline ? `${CLOSING} (${pick.baseline})` : null;
+  const ownAxis = data ? needsOwnAxis(data, [OPENING, CLOSING, ...(baseClosing ? [baseClosing] : [])]) : false;
+  const decorate = useMemo(() => {
+    const axis = ownAxis ? 1 : undefined;
+    const at = axis === undefined ? {} : { yAxisIndex: axis };
+    // Opening rides on the closing line's axis (hidden), so it never stretches the movements' axis.
+    const lines = [{ name: OPENING, colour: INK, ...at }, { name: CLOSING, colour: INK, ...at }, ...(baseClosing ? [{ name: baseClosing, colour: INK, dashed: true, ...at }] : [])];
+    return chain(...(ownAxis ? [twoAxes] : []), withLines(lines), withHidden([OPENING]));
+  }, [ownAxis, baseClosing]);
+  return (
+    <ViewCard
+      title="Asset base roll-forward"
+      controls={<Pick label="Assets" value={scope} options={[ALL_ASSETS, PRICED_SCOPE]} onChange={setScope} />}
+      data={data}
+      error={error}
+      type="stacked"
+      unit={`$000 · ${pick.version} · ${isPriced ? "asset base allocated to priced end points" : "all assets"} · depreciation and disposals below zero${ownAxis ? " · closing on the right axis" : ""}${baseClosing ? " · dashed: baseline closing" : ""}`}
+      decorate={decorate}
+      fold={false}
+      note="Opening + additions + revaluation - depreciation - disposals = closing in every year (opening is in the numbers and CSV)."
+    />
+  );
+}
+
+/** C16: closing asset base by class group, click to drill into asset classes, new capex optionally as its own class. */
+function AssetClasses({ results, pick }: { results: Results; pick: VersionPick }) {
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const [scope, setScope] = useState(ALL_ASSETS);
+  const [separate, setSeparate] = useState(false);
+  const [path, setPath] = useState<string[]>([]);
+  const isPriced = scope === PRICED_SCOPE;
+  const raw = isPriced ? results["allocated:asset_roll"] : results.asset_roll;
+  const table = useMemo(() => (raw ? assetClassTable(raw, separate) : undefined), [raw, separate]);
+  const spec = useMemo(() => assetClassSpec(pick, isPriced ? priced : null, path), [pick, isPriced, priced, path]);
+  const { data, error } = useAggregate(table, spec);
+  const state = useMemo(() => {
+    try {
+      return table ? drillState(table, spec) : null;
+    } catch {
+      return null;
+    }
+  }, [table, spec]);
+  const depth = state?.levels ? state.levels.indexOf(state.seriesColumn!) : 0;
+  const onPick = state && !state.atBottom && data ? (name: string) => {
+    const s = data.series.find((x) => x.name === name);
+    setPath([...path.slice(0, depth), s?.group ?? name]);
+  } : undefined;
+  return (
+    <ViewCard
+      title="Asset base by class"
+      controls={
+        <>
+          <Pick label="Assets" value={scope} options={[ALL_ASSETS, PRICED_SCOPE]} onChange={(v) => { setScope(v); setPath([]); }} />
+          <label>
+            <input type="checkbox" checked={separate} onChange={(e) => { setSeparate(e.target.checked); setPath([]); }} /> {NEW_CAPEX} as its own class
+          </label>
+          <span className="crumbs">
+            <button className="link" onClick={() => setPath([])}>All class groups</button>
+            {path.map((m, i) => (
+              <span key={i}> › <button className="link" onClick={() => setPath(path.slice(0, i + 1))}>{m}</button></span>
+            ))}
+            <span className="hint">{state?.atBottom ? " · lowest level" : " · click a bar to drill down"}</span>
+          </span>
+        </>
+      }
+      data={data}
+      error={error}
+      type="stacked"
+      unit={`$000 closing value · ${isPriced ? "allocated to priced end points" : "all assets"}${separate ? ` · ${NEW_CAPEX}: everything from the capital plan` : ""}`}
+      onPick={onPick}
+    />
+  );
+}
+
 // ---------------------------------------------------------------- The tab
 
 export function ViewsTab({ results }: { results: Results }) {
@@ -533,6 +630,9 @@ export function ViewsTab({ results }: { results: Results }) {
       <h2>Capex</h2>
       <CapexByProject results={results} pick={pick} />
       <LargestProjects results={results} pick={pick} />
+      <h2>Assets</h2>
+      <AssetRoll results={results} pick={pick} />
+      <AssetClasses results={results} pick={pick} />
     </div>
   );
 }

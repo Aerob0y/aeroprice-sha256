@@ -73,3 +73,20 @@ How they are built:
   "hatched: smaller projects". Clicking a legend entry hides that one segment, not the whole group.
 - **Largest projects** sums over every year in the result; the priced part is `allocated:capex` on priced end
   points. Southlake's Commercial projects (land purchase, hotel site) show no priced part, as expected.
+
+### Assets (C15, C16; #51)
+
+- **Asset base roll-forward** reads `asset_roll` (all assets) or `allocated:asset_roll` filtered to priced end points
+  (picker "Assets"). `assetRollData` sums each movement column; depreciation and disposals are turned below zero
+  there (a sign flip for drawing, not a model value). Opening is kept in the data, numbers and CSV so the roll can be
+  checked, but is not drawn (it is last year's closing).
+- The closing line moves to a right axis when it is more than five times the tallest stack of movements
+  (`needsOwnAxis`), as the catalogue says. On Southlake Base it stays on one axis (closing is under three times the
+  largest year's movements).
+- For the priced variant, a year's opening need not equal last year's priced closing: allocation shares can change
+  between years (Southlake's Floorplate split moves in FY2030). Opening + movements = closing still holds within
+  every year.
+- **Asset base by class** stacks `Closing` by Class group with click-to-drill into Asset class (the `Asset classes`
+  hierarchy of `asset_roll`). "New capex as its own class" relabels rows whose `Source` is "Capital plan" as
+  "New capex" at both levels (`assetClassTable`), so drilling into it stays one series. Fixed class-group colours
+  (GRC-00b) are left to the house-rules lane (#40); this view uses the shared palette.

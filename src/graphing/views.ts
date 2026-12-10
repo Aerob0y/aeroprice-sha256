@@ -220,3 +220,77 @@ export function largestProjectsData(capex: Table, allocated: Table | undefined, 
     versions: null,
   };
 }
+
+// ---------------------------------------------------------------- Assets (C15, C16)
+
+/** C15: the movements of the asset base, in drawing order: up (additions, revaluation), then down. */
+export const ROLL_UP = ["Additions", "Revaluation"] as const;
+export const ROLL_DOWN = ["Depreciation", "Disposals"] as const;
+export const OPENING = "Opening";
+export const CLOSING = "Closing";
+
+/** A one-series chart data with every value's sign turned round (for movements drawn below zero). */
+function negated(data: ChartData): ChartData {
+  return { ...data, series: data.series.map((s) => ({ ...s, values: s.values.map((v) => (v === null ? null : new Decimal(v).isZero() ? "0" : new Decimal(v).negated().toString())) })) };
+}
+
+/**
+ * C15: the asset base roll-forward of the chosen version by FY, all assets or (with `endPoints`) the allocated asset
+ * base of those end points: additions and revaluation as they are, depreciation and disposals below zero, then the
+ * opening and closing values, then the baseline's closing when a baseline is chosen (GRA-AST-001).
+ */
+export function assetRollData(table: Table, pick: VersionPick, endPoints: string[] | null): ChartData {
+  const one = (measure: string, version: string) =>
+    aggregate(table, spec({ title: "Asset base roll-forward", node: table.name, measure, x: "FY", series: null, filters: { Version: [version], ...(endPoints ? { "End point": endPoints } : {}) } }));
+  const parts = [
+    ...ROLL_UP.map((m) => ({ name: m, data: one(m, pick.version) })),
+    ...ROLL_DOWN.map((m) => ({ name: m, data: negated(one(m, pick.version)) })),
+    { name: OPENING, data: one(OPENING, pick.version) },
+    { name: CLOSING, data: one(CLOSING, pick.version) },
+  ];
+  if (pick.baseline && pick.baseline !== pick.version) parts.push({ name: `${CLOSING} (${pick.baseline})`, data: one(CLOSING, pick.baseline) });
+  return combine(parts, "Movement");
+}
+
+/**
+ * Whether the named line series should go on their own (right) axis: their largest size is more than `ratio` times
+ * the tallest stack of the other series, above or below zero (C15: "a right axis if the scale differs by more than 5x").
+ */
+export function needsOwnAxis(data: ChartData, lines: string[], ratio = 5): boolean {
+  const num = (v: string | null | undefined) => (v === null || v === undefined ? 0 : Number(v));
+  const isLine = (name: string) => lines.includes(name);
+  const lineMax = Math.max(0, ...data.series.filter((s) => isLine(s.name)).flatMap((s) => s.values.map((v) => Math.abs(num(v)))));
+  const stacks = data.categories.map((_, i) => {
+    const vals = data.series.filter((s) => !isLine(s.name)).map((s) => num(s.values[i]));
+    return Math.max(vals.filter((v) => v > 0).reduce((t, v) => t + v, 0), -vals.filter((v) => v < 0).reduce((t, v) => t + v, 0));
+  });
+  const stackMax = Math.max(0, ...stacks);
+  return stackMax > 0 && lineMax > ratio * stackMax;
+}
+
+export const NEW_CAPEX = "New capex";
+/** The `Source` of asset roll rows that come from the capital plan (see the asset_roll node). */
+export const FROM_CAPEX = "Capital plan";
+
+/**
+ * C16: the asset roll with every capital-plan row moved into one class "New capex" at each level of the Asset classes
+ * hierarchy (GRA-AST-002), so new capex is one series whatever its class. With `separate` off the table is unchanged.
+ */
+export function assetClassTable(table: Table, separate: boolean): Table {
+  if (!separate) return table;
+  return { ...table, rows: table.rows.map((r) => (r.Source === FROM_CAPEX ? { ...r, "Class group": NEW_CAPEX, "Asset class": NEW_CAPEX } : r)) };
+}
+
+/** C16: closing asset base by FY split by Class group, click to drill into Asset class; all assets or priced end points. */
+export function assetClassSpec(pick: VersionPick, endPoints: string[] | null, path: string[]): ChartSpec {
+  return spec({
+    title: "Asset base by class",
+    node: endPoints ? "allocated:asset_roll" : "asset_roll",
+    measure: CLOSING,
+    x: "FY",
+    series: null,
+    type: "stacked",
+    drill: { hierarchy: "Asset classes", path },
+    filters: { Version: versionFilter(pick), ...(endPoints ? { "End point": endPoints } : {}) },
+  });
+}
