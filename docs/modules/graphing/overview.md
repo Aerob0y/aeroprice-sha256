@@ -29,6 +29,8 @@ each series' colour, left out of the legend and named in the subtitle. Units are
 rows in different units (charge bases) are never stacked. Stacked bars show their total on top; the numbers table
 has Total rows and a Total column, and "–" marks an empty cell. "Cumulative" turns every series into a running total
 along the x axis. A date column (e.g. Commissioning date) is grouped by financial year wherever it is used.
+Rates and shares are shown in % and never stacked or totalled by default; "All years" values sit on their own line,
+not among the years. Parameters show each parameter in its own unit, with a small chart for those that change by year.
 Choices made: [detail](detail.md).
 
 Charts to add next, with a spec for each: [catalogue](catalogue.md).

@@ -7,7 +7,7 @@ import Decimal from "decimal.js";
 import type { ChartData, ChartSpec } from "../contracts/chart.js";
 import type { Table } from "../contracts/table.js";
 import { totals } from "./totals.js";
-import { displayKey, rowUnit, unitWords } from "./units.js";
+import { displayKey, isRate, rowUnit, unitWords } from "./units.js";
 
 export const BLANK = "(blank)";
 
@@ -84,6 +84,8 @@ export function drillState(table: Table, spec: ChartSpec): { seriesColumn: strin
 }
 
 export const VERSION = "Version";
+/** The FY value of an undated row (as the inputs give it): it applies to every year without its own row. */
+export const ALL_YEARS = "All years";
 
 /**
  * Versions are compared, never added up: when the rows left after filters hold more than one version, and
@@ -135,9 +137,13 @@ export function aggregate(table: Table, spec: ChartSpec, options: AggregateOptio
     bySeries.set(x, (bySeries.get(x) ?? new Decimal(0)).plus(new Decimal(row[spec.measure]!)));
     sums.set(key, bySeries);
   }
+  // "All years" is not a year: when there are dated years too, it is kept off the axis (GRA-017).
+  const undated = cats.has(ALL_YEARS) && cats.size > 1;
+  if (undated) cats.delete(ALL_YEARS);
   const categories = [...cats].sort(naturalSort);
-  const series = [...keys.entries()]
-    .sort(([, a], [, b]) => naturalSort(a.group, b.group) || naturalSort(a.version ?? "", b.version ?? ""))
+  const ordered = [...keys.entries()].sort(([, a], [, b]) => naturalSort(a.group, b.group) || naturalSort(a.version ?? "", b.version ?? ""));
+  const allYears = undated ? ordered.map(([key]) => sums.get(key)!.get(ALL_YEARS)?.toString() ?? null) : null;
+  const series = ordered
     .map(([key, { group, version }]) => ({
       name: version === null ? group : seriesColumn ? `${group} (${version})` : version,
       values: (spec.cumulative ? runningTotal : (v: (string | null)[]) => v)(categories.map((c) => sums.get(key)!.get(c)?.toString() ?? null)),
@@ -147,7 +153,7 @@ export function aggregate(table: Table, spec: ChartSpec, options: AggregateOptio
   const chosen = spec.filters[VERSION]?.find((v) => candidates.includes(v));
   const primary = chosen ?? (candidates.includes("Base") ? "Base" : (candidates[0] ?? versionList[0]!));
   const versions = byVersion ? { list: versionList, primary, ...(baseline && baseline !== primary && versionList.includes(baseline) ? { baseline } : {}) } : null;
-  return { categories, series, seriesColumn, versions, domain, unit, ...(spec.cumulative ? { cumulative: true } : {}) };
+  return { categories, series, seriesColumn, versions, domain, unit, ...(spec.cumulative ? { cumulative: true } : {}), ...(allYears ? { allYears } : {}) };
 }
 
 /** A running total, exact: an empty value after the first one carries the total so far; leading empties stay empty. */
@@ -186,7 +192,9 @@ export function toCsv(data: ChartData, xName: string): string {
   const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const words = unitWords(data.unit);
   const lines = [[words ? `${xName} (values in ${words})` : xName, ...data.series.map((s) => s.name)].map(esc).join(",")];
+  if (data.allYears) lines.push([ALL_YEARS, ...data.allYears.map((v) => v ?? "")].map(esc).join(","));
   data.categories.forEach((c, i) => lines.push([c, ...data.series.map((s) => s.values[i] ?? "")].map(esc).join(",")));
-  if (data.series.length) lines.push(["Total", ...totals(data).bySeries.map((v) => v ?? "")].map(esc).join(","));
+  // Rates and shares are never added up (GRA-017): no Total row.
+  if (data.series.length && !isRate(data.unit)) lines.push(["Total", ...totals(data).bySeries.map((v) => v ?? "")].map(esc).join(","));
   return lines.join("\n") + "\n";
 }

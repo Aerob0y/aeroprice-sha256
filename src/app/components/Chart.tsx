@@ -120,9 +120,15 @@ export function chartScale(data: ChartData, type: ChartType, unit: string | null
   return axisScale(unit, largest, smallest);
 }
 
-/** A value in an axis scale, with thousands separators. */
+/** A value in an axis scale, with thousands separators; a rate or share reads as a percentage ("28.0%"). */
 export function scaled(v: number, scale: AxisScale): string {
+  if (scale.label === "%") return `${(v * scale.factor).toLocaleString("en-NZ", { minimumFractionDigits: scale.decimals, maximumFractionDigits: scale.decimals })}%`;
   return (v * scale.factor).toLocaleString("en-NZ", { maximumFractionDigits: scale.decimals });
+}
+
+/** A value with its unit, for tooltips: "$12.3m"-style scales keep the label after the number; % is already in it. */
+export function withUnit(v: number, scale: AxisScale): string {
+  return scale.label === "%" ? scaled(v, scale) : `${scaled(v, scale)} ${scale.label}`.trim();
 }
 
 /** The ECharts option for chart data (already folded). Pure, so the house rules can be tested without a browser. */
@@ -163,7 +169,7 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
     tooltip: {
       trigger: isLine ? "axis" : "item",
       axisPointer: { type: isLine ? "line" : "shadow" },
-      valueFormatter: (v: unknown) => (v === null || v === undefined ? "–" : `${scaled(Number(v), scale)} ${scale.label}`.trim()),
+      valueFormatter: (v: unknown) => (v === null || v === undefined ? "–" : withUnit(Number(v), scale)),
     },
     toolbox: {
       right: 0,

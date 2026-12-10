@@ -8,13 +8,25 @@ import type { ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, BLANK, columnValues, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
 import { totals } from "../../graphing/totals.js";
-import { unitWords } from "../../graphing/units.js";
+import { isRate, measureIsRate, unitWords } from "../../graphing/units.js";
+import Decimal from "decimal.js";
 import { chartContext, exportFileName } from "../../graphing/context.js";
 import { Chart, type ChartImageSource } from "./Chart.js";
 import { DownloadImage, today } from "./DownloadImage.js";
 
 /** A number with thousands separators; an empty cell shows "–" so missing never looks like zero. */
 const fmt = (v: string | null) => (v === null ? "–" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
+
+/** A stored rate or share (a fraction) as a percentage with at least one decimal: "0.28" -> "28.0%". Exact. */
+export function pct(v: string | null): string {
+  if (v === null) return "–";
+  const n = new Decimal(v).times(100);
+  const decimals = Math.max(1, Math.min(6, n.decimalPlaces()));
+  return `${Number(n.toFixed(decimals)).toLocaleString("en-NZ", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}%`;
+}
+
+/** A cell in its unit: rates and shares as %, the rest as numbers. */
+export const fmtIn = (unit: string | null | undefined) => (isRate(unit) && !String(unit).includes("%") ? pct : fmt);
 
 export function defaultSpec(table: Table, node: string, title: string): ChartSpec {
   const facts = table.columns.filter((c) => c.role === "fact");
@@ -24,11 +36,23 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
   const endPoints = table.columns.some((c) => c.name === "End point");
   const h = endPoints ? undefined : table.hierarchies?.[0];
   const pools = node === "allocation" ? distinct(table, "Pool") : [];
+  const measure = facts[0]?.name ?? "";
+  // Rates and shares are never added up by default (GRA-017): lines, or side-by-side bars.
+  const rate = measure !== "" && measureIsRate(table, measure);
+  if (node === "input:allocators" && table.columns.some((c) => c.name === "From") && table.columns.some((c) => c.name === "To")) {
+    // One pool's shares by destination, one bar per year (or "All years"): never two years or pools added.
+    const from = distinct(table, "From")[0];
+    return {
+      id: `${node}:${Date.now()}`, title, node, measure, x: "To", series: "FY",
+      filters: { ...(prefer ? { Version: [prefer] } : {}), ...(from ? { From: [from] } : {}) },
+      drill: null, type: "bar",
+    };
+  }
   return {
     id: `${node}:${Date.now()}`,
     title,
     node,
-    measure: facts[0]?.name ?? "",
+    measure,
     x: table.columns.some((c) => c.name === "FY") ? "FY" : (dims[0]?.name ?? ""),
     series: endPoints ? "End point" : h ? null : (dims.find((d) => d.name !== "FY")?.name ?? null),
     filters: {
@@ -39,7 +63,7 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
     },
     drill: h ? { hierarchy: h.name, path: [] } : null,
     // Prices are rates: never stack them.
-    type: node === "prices" || node === "periods" ? "line" : "stacked",
+    type: node === "prices" || node === "periods" || rate ? "line" : "stacked",
   };
 }
 
@@ -103,6 +127,9 @@ export function Explorer(props: {
   const versions = distinct(table, "Version");
   // What the chart shows, in words: subtitle and file names (GRA-015).
   const context = chartContext(spec, data, (col) => columnValues(table, col, options));
+  // Rates and shares read as % and are never totalled (GRA-017).
+  const rate = isRate(data?.unit);
+  const cell = fmtIn(data?.unit);
   const fileName = (ext: string) => exportFileName(spec.title, context, today(), ext);
 
   return (
@@ -205,6 +232,13 @@ export function Explorer(props: {
         />
       )}
 
+      {data?.allYears && (
+        <p className="all-years hint">
+          <strong>All years</strong> (rows without a year; a year's own row wins):{" "}
+          {data.series.map((s, i) => (data.allYears![i] === null ? null : `${s.name} ${fmtIn(data.unit)(data.allYears![i]!)}`)).filter(Boolean).join(" · ")}
+        </p>
+      )}
+
       <div className="actions">
         <button disabled={!data} onClick={() => setShowImage(!showImage)}>Download image</button>
         <button disabled={!data} onClick={() => data && download(fileName("csv"), toCsv(data, spec.x), "text/csv")}>Download data (CSV)</button>
@@ -219,13 +253,14 @@ export function Explorer(props: {
       {showTable && data && (
         <div className="table-wrap">
           <table className="numbers">
-            {data.unit && <caption>Values in {unitWords(data.unit)}</caption>}
+            {data.unit && <caption>Values in {isRate(data.unit) ? "%" : unitWords(data.unit)}</caption>}
             <thead>
               <tr>
                 <th>{data.seriesColumn ?? ""}</th>
                 {data.versions && <th>Version</th>}
+                {data.allYears && <th>All years</th>}
                 {data.categories.map((c) => <th key={c}>{c}</th>)}
-                <th>Total</th>
+                {!rate && <th>Total</th>}
               </tr>
             </thead>
             <tbody>
@@ -234,17 +269,19 @@ export function Explorer(props: {
                 <tr key={s.name}>
                   <td>{s.group ?? s.name}</td>
                   {data.versions && <td>{s.version}</td>}
-                  {s.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
-                  <td className="num total">{fmt(tableTotals?.bySeries[r] ?? null)}</td>
+                  {data.allYears && <td className="num">{cell(data.allYears[r] ?? null)}</td>}
+                  {s.values.map((v, i) => <td key={i} className="num">{cell(v)}</td>)}
+                  {!rate && <td className="num total">{fmt(tableTotals?.bySeries[r] ?? null)}</td>}
                 </tr>
               ))}
             </tbody>
             <tfoot>
               {/* One Total row per version: versions are never added together. */}
-              {tableTotals?.byCategory.map((t) => (
+              {!rate && tableTotals?.byCategory.map((t) => (
                 <tr key={t.version ?? ""} className="total">
                   <td>Total</td>
                   {data.versions && <td>{t.version}</td>}
+                  {data.allYears && <td />}
                   {t.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
                   <td className="num">{fmt(t.total)}</td>
                 </tr>

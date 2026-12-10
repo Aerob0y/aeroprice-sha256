@@ -6,9 +6,10 @@ import { aggregate, columnValues, financialYearLabel, runningTotal, toCsv } from
 import { ChartSpec as ChartSpecSchema } from "../src/contracts/chart.js";
 import { axisScale, unitWords } from "../src/graphing/units.js";
 import { sum, totals } from "../src/graphing/totals.js";
-import { defaultSpec } from "../src/app/components/Explorer.js";
+import { defaultSpec, pct } from "../src/app/components/Explorer.js";
+import { datedParameters, parameterRows } from "../src/app/components/ParametersView.js";
 import type { ChartData, ChartSpec } from "../src/contracts/chart.js";
-import { chartOption, chartScale, FIXED_COLOURS, foldOther, OTHER_COLOUR, seriesStyles } from "../src/app/components/Chart.js";
+import { scaled, chartOption, chartScale, FIXED_COLOURS, foldOther, OTHER_COLOUR, seriesStyles } from "../src/app/components/Chart.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { chartContext, exportFileName } from "../src/graphing/context.js";
 import { fontScale, imageOption, renderImage, wrapParts } from "../src/app/components/imageExport.js";
@@ -278,5 +279,45 @@ describe("chart context and image download", () => {
     // The chart on the page is untouched.
     expect(base.toolbox).toBeDefined();
     expect(base.dataZoom).toHaveLength(2);
+  });
+});
+
+describe("rates and shares", () => {
+  it("never stacks or adds rates and shares by default, shows them as %, and keeps All years off the year axis (covers GRA-017)", () => {
+    // No default chart of a rate or share stacks.
+    for (const node of [inputNodeId("parameters"), inputNodeId("allocators")]) {
+      const spec = defaultSpec(engine.result(node), node, "t");
+      expect(["stacked", "area"]).not.toContain(spec.type);
+    }
+    // Allocators: one pool, by destination, one bar per year: no two rows in one bar.
+    const alloc = engine.result(inputNodeId("allocators"));
+    const aSpec = defaultSpec(alloc, inputNodeId("allocators"), "Allocators");
+    expect(aSpec).toMatchObject({ x: "To", series: "FY", type: "bar" });
+    expect(aSpec.filters.From).toHaveLength(1);
+    const kept = alloc.rows.filter((r) => Object.entries(aSpec.filters).every(([c, keep]) => keep.includes(String(r[c]))));
+    const cells = kept.map((r) => `${r.To}|${r.FY}`);
+    expect(new Set(cells).size).toBe(cells.length);
+    // Parameters: "All years" is kept off the FY axis and given on its own; no Total for rates.
+    const params = engine.result(inputNodeId("parameters"));
+    const pSpec = defaultSpec(params, inputNodeId("parameters"), "Parameters");
+    expect(pSpec.type).toBe("line");
+    const data = aggregate(params, pSpec);
+    expect(data.categories).not.toContain("All years");
+    const wacc = data.series.findIndex((s) => s.name === "WACC");
+    expect(data.allYears?.[wacc]).toBe("0.0742");
+    const csv = toCsv(data, "FY").trim().split("\n");
+    expect(csv[1]!.startsWith("All years,")).toBe(true);
+    expect(csv.some((l) => l.startsWith("Total"))).toBe(false);
+    // Only years: nothing moves.
+    expect(aggregate(capexTable, capex()).allYears).toBeUndefined();
+    // Shown as %, e.g. 28.0%.
+    expect(pct("0.28")).toBe("28.0%");
+    expect(pct("0.0742")).toBe("7.42%");
+    expect(scaled(0.28, axisScale("rate", 0.28, 0.28))).toBe("28.0%");
+    // Each parameter in its own unit: one row per parameter and set of versions with the same values.
+    const { rows } = parameterRows(params);
+    expect(rows.filter((r) => r.parameter === "WACC").map((r) => r.values.get("All years"))).toEqual(["0.0742", "0.0715"]);
+    expect(rows.find((r) => r.parameter === "Tax rate")).toMatchObject({ unit: "rate", label: "All versions" });
+    expect(datedParameters(params)).toEqual(["CPI"]);
   });
 });

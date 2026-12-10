@@ -8,6 +8,7 @@ import { AppState, applyEdit, emptyState, openAppState, toModelState, type Edit 
 import { saveAero } from "../storage/aero.js";
 import { DataTab } from "./components/DataTab.js";
 import { defaultSpec, Explorer } from "./components/Explorer.js";
+import { ParametersView } from "./components/ParametersView.js";
 import { southlakeAppState, southlakeCsvUrls, templateXlsxUrl } from "./southlake.js";
 import { useEngine } from "./useEngine.js";
 
@@ -80,7 +81,9 @@ export function App() {
           const table = result?.results[node];
           if (!table) return <p className="hint">{result?.report.errors[node] ?? "No results for this yet."}</p>;
           const spec = specs[node] ?? defaultSpec(table, node, nodeTitle(node));
-          return <Explorer table={table} spec={spec} yearEndMonth={yearEndMonth} sourceNote={sourceNote} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
+          const explorer = <Explorer table={table} spec={spec} yearEndMonth={yearEndMonth} sourceNote={sourceNote} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
+          // Parameters: each in its own unit first (#9), then the free explorer.
+          return node === "input:parameters" ? <>{<ParametersView table={table} node={node} />}{explorer}</> : explorer;
         })()}
         {tab === "charts" && (
           <div className="saved">

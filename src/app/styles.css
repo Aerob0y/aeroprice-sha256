@@ -77,3 +77,5 @@ table caption { text-align: left; color: var(--muted, #73726c); padding: 4px 8px
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; }
 .modal { background: var(--card); padding: 20px; border-radius: 10px; width: 420px; display: flex; flex-direction: column; gap: 10px; }
 .download-image { margin-top: 8px; background: var(--bg); }
+.all-years { margin: 4px 0 0; }
+.small-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }

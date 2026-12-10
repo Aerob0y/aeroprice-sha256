@@ -62,6 +62,19 @@ export function unitWords(unit: string | null | undefined): string {
   return unit;
 }
 
+/** True for a rate or share (shown as %): values that are never added up. Several units ("rate / share") count too. */
+export function isRate(unit: string | null | undefined): boolean {
+  if (!unit) return false;
+  return unit.split(" / ").every((u) => kindOf(u).kind === "percent");
+}
+
+/** True when every row of a measure is a rate or share, including units read per row ("see Unit"). */
+export function measureIsRate(table: Table, measure: string): boolean {
+  const { of } = rowUnit(table, measure);
+  const units = new Set(table.rows.map(of).filter(Boolean));
+  return units.size > 0 && [...units].every((u) => isRate(u));
+}
+
 /** Display units that are the same thing: "rate" and "share" are both shown as %. */
 export function displayKey(unit: string): string {
   const k = kindOf(unit);

@@ -75,3 +75,23 @@ Choices made where an issue left room for more than one reading. Each is listed 
 - **Zoom:** the image keeps the zoom shown on the page and names its range ("FY2028 to FY2031") in the subtitle.
 - **Font scale** is min(width / 1000, height / 600), kept between 0.9 and 3; the subtitle wraps at its " · " breaks.
 - Index year and today's dollars (C25, #41) are not in the subtitle yet: they do not exist.
+
+## Rates and shares (#9, catalogue C20)
+
+- **Which measures:** a measure whose every row is a rate or share (unit `rate`, `share`, or read per row from a
+  `Unit` column). Defaults are lines; allocators default to one source pool (`From`, the first) by destination (`To`),
+  one side-by-side bar per year or "All years", so no bar adds two rows. Stacking is still allowed when the user picks
+  it (e.g. one pool's shares stacked to 100%).
+- **No totals for rates:** the numbers table loses its Total column and rows, and the CSV its Total row (GRA-012 is
+  amended). Stacked-bar labels stay when the user stacks on purpose.
+- **% everywhere on screen:** axis, tooltip, totals labels and the numbers table show 28.0% (at least one decimal, more
+  when needed: 7.42%). The CSV keeps the stored fraction and says so in its header, as GRA-011 requires.
+- **"All years"** is moved off the axis only when the x axis also holds dated years; it is then shown on a line under
+  the chart, as the first column of the numbers table and the first CSV row. When it is the only value it stays.
+- **Parameters tab:** a table first (one row per parameter and set of versions with identical values: "All versions",
+  or e.g. "Base, High pax, Tilt -2%" and "Board, Washup" for WACC), then one small line chart per parameter that has
+  dated values (Southlake: CPI), one line per version with its own values (versions that match are drawn once and the
+  subtitle says "Same in every version"). The free explorer stays below.
+- **Not done (for Michael):** C20's "line per version for WACC across years" needs each FY's resolved value ("All
+  years" applied to every year). That is model logic (CALC-PAR-001) and graphing must not compute it; a resolved
+  parameters result node in calculation would let the small charts draw WACC and Tax rate across years too.

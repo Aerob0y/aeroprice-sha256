@@ -54,4 +54,9 @@ export interface ChartData {
   unit?: string | null;
   /** True when every series is a running total along the categories. */
   cumulative?: boolean;
+  /**
+   * Undated values ("All years"), kept off the x axis when it also holds financial years: one value per series, in
+   * series order. Shown in their own line and table column, never as a category among the years.
+   */
+  allYears?: (string | null)[];
 }
