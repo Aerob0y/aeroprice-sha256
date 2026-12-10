@@ -24,40 +24,42 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 
 ## Index
 
-| # | Chart | Group | Needs | Priority |
-| --- | --- | --- | --- | --- |
-| [C01](#c01-price-per-unit-over-time) | Price per unit over time | Prices | Now | High |
-| [C02](#c02-average-price-per-passenger) | Average price per passenger | Prices | Now | High |
-| [C03](#c03-whats-in-the-price) | What's in the price | Prices | Now | High |
-| [C04](#c04-required-revenue-by-building-block) | Required revenue by building block | Required revenue | Now | High |
-| [C05](#c05-price-bridge-between-two-versions) | Price bridge between two versions | Prices | Re-pricing runs | High |
-| [C06](#c06-capex-against-passengers) | Capex against passengers | Prices | Re-pricing runs | Medium |
-| [C07](#c07-traffic-forecasts-compared) | Traffic forecasts compared | Volumes | Now | High |
-| [C08](#c08-change-from-baseline-by-category) | Change from baseline by category | Any | Now | Medium |
-| [C09](#c09-priced-opex-by-group-with-drill-down) | Priced opex by group, with drill-down | Opex | Now | High |
-| [C10](#c10-priced-share-of-opex) | Priced share of opex | Opex | Now | Medium |
-| [C11](#c11-opex-per-passenger-nominal-and-real) | Opex per passenger, nominal and real | Opex | Now | Medium |
-| [C12](#c12-capex-by-project-with-call-outs) | Capex by project, with call-outs | Capex | Now | High |
-| [C13](#c13-largest-projects) | Largest projects | Capex | Now | Medium |
-| [C14](#c14-capex-moved-between-versions) | Capex moved between versions | Capex | Now | High |
-| [C15](#c15-asset-base-roll-forward) | Asset base roll-forward | Assets | Now | High |
-| [C16](#c16-asset-base-by-class) | Asset base by class | Assets | Now | Medium |
-| [C17](#c17-where-each-pool-sends-its-costs) | Where each pool sends its costs | Allocation | Now | High |
-| [C18](#c18-priced-share-by-pool-over-time) | Priced share by pool over time | Allocation | Now | Medium |
-| [C19](#c19-how-much-each-pool-carries) | How much each pool carries | Allocation | Now | Low |
-| [C20](#c20-wacc-and-cpi-over-time) | WACC and CPI over time | Parameters | Now | Low |
-| [C21](#c21-one-asset-under-each-capital-charge-profile) | One asset under each capital-charge profile | Depreciation | Step 5 tilt switches | Medium |
-| [C22](#c22-options-side-by-side) | Options side by side | Depreciation | Step 5 tilt switches | High |
-| [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Step 5 | Medium |
-| [C24](#c24-irr-against-wacc) | IRR against WACC | ComCom | Step 6 | High |
-| [C25](#c25-chart-options-filter-and-compare) | Chart options: filter and compare | Every chart | Now | High |
-| [C26](#c26-download-image) | Download image | Every chart | Now | High |
+| # | Chart | Group | Needs | Priority | Issue |
+| --- | --- | --- | --- | --- | --- |
+| [C01](#c01-price-per-unit-over-time) | Price per unit over time | Prices | Now | High | #42 |
+| [C02](#c02-average-price-per-passenger) | Average price per passenger | Prices | Now | High | #42 |
+| [C03](#c03-whats-in-the-price) | What's in the price | Prices | Now | High | #43 |
+| [C04](#c04-required-revenue-by-building-block) | Required revenue by building block | Required revenue | Now | High | #44 |
+| [C05](#c05-price-bridge-between-two-versions) | Price bridge between two versions | Prices | Re-pricing runs | High | #46 |
+| [C06](#c06-capex-against-passengers) | Capex against passengers | Prices | Re-pricing runs | Medium | #46 |
+| [C07](#c07-traffic-forecasts-compared) | Traffic forecasts compared | Volumes | Now | High | #4 |
+| [C08](#c08-change-from-baseline-by-category) | Change from baseline by category | Any | Now | Medium | #47 |
+| [C09](#c09-priced-opex-by-group-with-drill-down) | Priced opex by group, with drill-down | Opex | Now | High | #48 |
+| [C10](#c10-priced-share-of-opex) | Priced share of opex | Opex | Now | Medium | #48 |
+| [C11](#c11-opex-per-passenger-nominal-and-real) | Opex per passenger, nominal and real | Opex | Now | Medium | #48 |
+| [C12](#c12-capex-by-project-with-call-outs) | Capex by project, with call-outs | Capex | Now | High | #49 |
+| [C13](#c13-largest-projects) | Largest projects | Capex | Now | Medium | #49 |
+| [C14](#c14-capex-moved-between-versions) | Capex moved between versions | Capex | Now | High | #50 |
+| [C15](#c15-asset-base-roll-forward) | Asset base roll-forward | Assets | Now | High | #51 |
+| [C16](#c16-asset-base-by-class) | Asset base by class | Assets | Now | Medium | #51 |
+| [C17](#c17-where-each-pool-sends-its-costs) | Where each pool sends its costs | Allocation | Now | High | #52 |
+| [C18](#c18-priced-share-by-pool-over-time) | Priced share by pool over time | Allocation | Now | Medium | #52 |
+| [C19](#c19-how-much-each-pool-carries) | How much each pool carries | Allocation | Now | Low | #52 |
+| [C20](#c20-wacc-and-cpi-over-time) | WACC and CPI over time | Parameters | Now | Low | #9 |
+| [C21](#c21-one-asset-under-each-capital-charge-profile) | One asset under each capital-charge profile | Depreciation | Step 5 tilt switches | Medium | #32 |
+| [C22](#c22-options-side-by-side) | Options side by side | Depreciation | Step 5 tilt switches | High | #13 |
+| [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Step 5 | Medium | #33 |
+| [C24](#c24-irr-against-wacc) | IRR against WACC | ComCom | Step 6 | High | #21 |
+| [C25](#c25-chart-options-filter-and-compare) | Chart options: filter and compare | Every chart | Now | High | #41 |
+| [C26](#c26-download-image) | Download image | Every chart | Now | High | #7 |
 
 Left out on purpose: interest-rate history (needs an outside data file), the formula-map picture and model-flow
 diagrams (a separate feature, not a chart), the 2x2 slot picker itself (a UI layout, see C00 below), and client-only
 slides (key-project timing tables, set-price history from a past determination).
 
 ## C00. Rules every chart follows
+
+Issues: #40 (filled negatives, colours, baseline) and #11 (units).
 
 These come from the older engine's chart-formatting rules and its explorer. Some are already in the graphing overview;
 the rest are proposed.
