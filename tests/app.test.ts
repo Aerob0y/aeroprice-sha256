@@ -14,6 +14,7 @@ import { southlakeMarking } from "./southlake.js";
 import type { ChartData, ChartSpec } from "../src/contracts/chart.js";
 import { foldOther, seriesStyles } from "../src/app/components/Chart.js";
 import { southlakeState } from "./southlake.js";
+import { sectionOf, tabSections } from "../src/app/tabs.js";
 
 const T = "2026-12-10T00:00:00Z";
 
@@ -269,5 +270,27 @@ describe("opening older files", () => {
     expect(same.added).toEqual([]);
     expect(same.formatVersion).toBe(FORMAT_VERSION);
     expect(same.state).toEqual(current);
+  });
+});
+
+describe("tab bar", () => {
+  it("groups the result tabs into labelled sections in model order (covers UI-001)", () => {
+    // The nodes Southlake gives results for: one tab each.
+    const nodes = modelNodes(southlakeState().datasets).map((n) => n.id);
+    const sections = tabSections(nodes);
+    expect(sections.map((s) => s.name)).toEqual(["Inputs", "Allocation", "Pricing"]);
+    expect(sections[0]!.nodes).toEqual(["traffic", "opex", "capex", "assets", "asset_classes", "parameters", "allocators"].map(inputNodeId));
+    expect(sections[1]!.nodes).toEqual(["allocation", "allocated:opex", "allocated:capex", "charge_volumes"]);
+    expect(sections[2]!.nodes.slice(0, 5)).toEqual(["asset_roll", "allocated:asset_roll", "building_blocks", "periods", "prices"]);
+    // Every result node has a tab, except the time grid; none is in two sections.
+    const all = sections.flatMap((s) => s.nodes);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.sort()).toEqual(nodes.filter((n) => n !== "timegrid").sort());
+    // New result nodes (e.g. "What's in the price") land in Pricing, after the known ones.
+    expect(sectionOf("price_build_up")).toBe("Pricing");
+    expect(sectionOf("something_new")).toBe("Pricing");
+    expect(tabSections([...nodes, "zzz_new"])[2]!.nodes.at(-1)).toBe("zzz_new");
+    // No section is longer than fits one row at 1024 px today (seven tabs at most).
+    for (const s of sections) expect(s.nodes.length).toBeLessThanOrEqual(7);
   });
 });

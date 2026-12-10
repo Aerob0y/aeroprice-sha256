@@ -10,6 +10,7 @@ import { DataTab } from "./components/DataTab.js";
 import { defaultSpec, Explorer } from "./components/Explorer.js";
 import { ParametersView } from "./components/ParametersView.js";
 import { southlakeAppState, southlakeCsvUrls, templateXlsxUrl } from "./southlake.js";
+import { tabSections } from "./tabs.js";
 import { useEngine } from "./useEngine.js";
 
 export const ENGINE_VERSION = "0.3.0";
@@ -46,10 +47,15 @@ export function App() {
     setSelected(null);
   };
 
-  // One tab per result: inputs first, then the calculation in the order it flows.
-  const resultTabs = Object.keys(result?.results ?? {})
-    .filter((n) => n !== "timegrid")
-    .sort((a, b) => flowRank(a) - flowRank(b) || (a < b ? -1 : 1));
+  // One tab per result, grouped into sections in the order the model flows (UI-001): inputs, allocation, pricing.
+  const sections = tabSections(Object.keys(result?.results ?? {}));
+  const current = sections.find((s) => tab.startsWith("ds:") && s.nodes.includes(tab.slice(3)));
+  const [lastTab, setLastTab] = useState<Record<string, string>>({});
+  const open = (t: Tab) => {
+    const s = t.startsWith("ds:") ? sections.find((x) => x.nodes.includes(t.slice(3))) : undefined;
+    if (s) setLastTab((l) => ({ ...l, [s.name]: t.slice(3) }));
+    setTab(t);
+  };
 
   return (
     <div className="app">
@@ -61,13 +67,29 @@ export function App() {
         <button disabled={history.length < 2} onClick={() => setHistory((h) => h.slice(0, -1))}>Undo</button>
         <button onClick={() => setSaving(true)}>Save .aero</button>
       </header>
-      <nav className="tabs">
-        <TabButton tab="start" cur={tab} set={setTab}>Start</TabButton>
-        <TabButton tab="data" cur={tab} set={setTab}>Data</TabButton>
-        {resultTabs.map((n) => <TabButton key={n} tab={`ds:${n}`} cur={tab} set={setTab}>{nodeTitle(n)}</TabButton>)}
-        <TabButton tab="charts" cur={tab} set={setTab}>Saved charts ({state.charts.length})</TabButton>
-        <TabButton tab="settings" cur={tab} set={setTab}>Settings</TabButton>
-        <TabButton tab="audit" cur={tab} set={setTab}>Audit</TabButton>
+      <nav className="tabs" aria-label="Sections">
+        <div className="tab-row">
+          <TabButton tab="start" cur={tab} set={open}>Start</TabButton>
+          {sections.map((sec) => {
+            const target = sec.nodes.includes(lastTab[sec.name] ?? "") ? lastTab[sec.name]! : sec.nodes[0]!;
+            return (
+              <button key={sec.name} className={current === sec ? "tab section active" : "tab section"} onClick={() => open(`ds:${target}`)}>
+                {sec.name} <span className="count">{sec.nodes.length}</span>
+              </button>
+            );
+          })}
+          <span className="spacer" />
+          <TabButton tab="data" cur={tab} set={open}>Data</TabButton>
+          <TabButton tab="charts" cur={tab} set={open}>Saved charts ({state.charts.length})</TabButton>
+          <TabButton tab="settings" cur={tab} set={open}>Settings</TabButton>
+          <TabButton tab="audit" cur={tab} set={open}>Audit</TabButton>
+        </div>
+        {current && (
+          <div className="tab-row sub" aria-label={current.name}>
+            <span className="section-label">{current.name}</span>
+            {current.nodes.map((n) => <TabButton key={n} tab={`ds:${n}`} cur={tab} set={open}>{nodeTitle(n)}</TabButton>)}
+          </div>
+        )}
       </nav>
       {error && <div className="issue error banner" onClick={() => setError(null)}>{error}</div>}
       {notice && <div className="issue warning banner" onClick={() => setNotice(null)}>{notice}</div>}
@@ -108,12 +130,6 @@ export function App() {
 }
 
 const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices"];
-function flowRank(node: string): number {
-  if (node.startsWith("input:")) return -1;
-  const i = FLOW.indexOf(node);
-  return i === -1 ? FLOW.length : i;
-}
 const TITLES: Record<string, string> = { asset_roll: "Asset roll-forward", "allocated:asset_roll": "Assets allocated", periods: "Pricing periods", prices: "Prices and revenue" };
 function nodeTitle(node: string): string {
   if (TITLES[node]) return TITLES[node];
