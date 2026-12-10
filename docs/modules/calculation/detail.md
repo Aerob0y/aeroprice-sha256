@@ -107,3 +107,23 @@ Choices made (for Michael to confirm):
   depreciation, no losses carried forward); one WACC per period (a WACC that changes within a period makes the check
   fail, as it should).
 - A row passes when the difference is within 1e-20 $000; actual Southlake differences are around 1e-29.
+
+## Version comparison
+
+`comparison` lines up each priced version against a base version, by financial year, in long format (one row per
+version, year, measure and item), ready for the scenario comparison view: Price and Revenue per charge, and Opex,
+Depreciation, Revaluation, Return on capital, Tax and Revenue requirement per end point. Each row has the value, the
+base value, the difference and the % difference. On Southlake: Board vs Base, High pax vs Base, Tilt -2% vs Base and
+Washup vs Board.
+
+Choices made (for Michael to confirm):
+
+- **Base.** The base is the version's parent in `versions.csv`. When the parent is not priced (no WACC), the nearest
+  priced ancestor is used; Base itself, whose parent Actuals is not priced, is not compared. There is no setting to
+  pick another base yet: adding one means a new setting in every save file; the node exports `compareVersions` so a
+  view can compare any two versions.
+- **Missing rows** count as 0 (for example a charge with no price in a year), so differences still add up.
+- **% difference** is a ratio (0.05 = 5%) and blank when the base value is 0. Revaluation keeps the sign it has in
+  `building_blocks` (negative: it lowers the requirement), so block differences add to the requirement's difference.
+- One table holds measures in different units, so it has a `Unit` column ("$ per unit of basis" for Price, "$000"
+  otherwise); a chart should filter to one Measure.

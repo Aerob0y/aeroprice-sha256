@@ -5,6 +5,7 @@ import { allocatedNode, allocationNode } from "./nodes/allocation.js";
 import { ASSET_ROLL, assetRollNode } from "./nodes/assetRoll.js";
 import { buildingBlocksNode } from "./nodes/buildingBlocks.js";
 import { chargeVolumesNode } from "./nodes/chargeVolumes.js";
+import { comparisonNode } from "./nodes/comparison.js";
 import { confirmationNode } from "./nodes/confirmation.js";
 import { inputNodes } from "./nodes/inputs.js";
 import { periodsNode } from "./nodes/periods.js";
@@ -40,6 +41,7 @@ export function modelNodes(datasets: Readonly<Record<string, Table>>): CalcNode[
   if (pricing) {
     nodes.push(assetRollNode, allocatedNode(ASSET_ROLL, ASSET_ROLL), buildingBlocksNode);
     if (charges) nodes.push(periodsNode, pricesNode, confirmationNode);
+    if (charges && has(datasets.versions, "Version", "Parent")) nodes.push(comparisonNode);
   }
   return nodes;
 }
