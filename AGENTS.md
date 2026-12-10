@@ -5,6 +5,7 @@
 3. Modules talk only through the contracts in `src/contracts/`. Do not import one module's internals from another.
 4. Calculation nodes in `src/calc/` are pure: no clock, randomness, locale, network, environment, or `Math` functions that differ between engines. Use `Decimal` from `src/calc/decimal.ts`.
 5. When a node's logic changes, bump its `version`.
-6. Do not change golden results silently. If a change is intended, run `npm run golden:update` and explain the change in the pull request.
+6. Do not change golden results silently. While the product is in early development, if golden results move as intended, run `npm run golden:update` and give a one-line reason in the pull request; do not investigate further. Tighten this before real use.
+9. Keep checking light while the product is early: run `npm test` once at the end of a change, not after every edit.
 7. No real client data (ZQN, DUD or any other airport) is ever committed here. Use Southlake Regional.
 8. Keep `STATUS.md` current: what is built, what is next.

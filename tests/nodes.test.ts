@@ -70,7 +70,7 @@ describe("volumes", () => {
 
   it("refuses counts that are not whole numbers of zero or more (covers CALC-VOL-002)", () => {
     const e = new Engine(allNodes);
-    expect(() => e.run(state(traffic([["2027-07-01", "Jet", -1]])))).toThrow(/whole number/);
-    expect(() => e.run(state(traffic([["2027-07-01", "Jet", 1.5]])))).toThrow(/whole number/);
+    expect(e.run(state(traffic([["2027-07-01", "Jet", -1]]))).errors.volumes).toMatch(/whole number/);
+    expect(e.run(state(traffic([["2027-07-01", "Jet", 1.5]]))).errors.volumes).toMatch(/whole number/);
   });
 });

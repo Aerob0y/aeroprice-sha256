@@ -1,5 +1,17 @@
-# Graphing: overview (planned, step 7)
+# Graphing: overview
 
-**Takes in:** result Tables and a chart spec (series, filters, axis, chart type).
-**Gives out:** an interactive chart (zoom, filter, hover, drill-down) and PNG, SVG and CSV exports.
+**Takes in:** a result table and a chart spec (`src/contracts/chart.ts`): measure, x axis, split (a dimension, or a
+hierarchy to drill into), filters, chart type.
+**Gives out:** chart data (exact sums as text), drawn with ECharts, and CSV and PNG exports.
 **Must never:** compute model values beyond sums and filters for display.
+
+```mermaid
+flowchart LR
+  T[Result table] --> A[aggregate: filter, drill, sum] --> D[Chart data] --> C[ECharts]
+  D --> CSV[CSV export]
+  C --> PNG[PNG export]
+  C -->|click a bar| S[New spec, one level down] --> A
+```
+
+Charts use Arial, no gridlines, the legend below the plot, and eight fixed categorical colours; a ninth series and
+beyond fold into "Other". Zoom with the mouse wheel, by dragging, or with the slider; the toolbar resets and saves PNG.

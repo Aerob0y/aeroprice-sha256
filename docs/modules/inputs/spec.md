@@ -7,3 +7,4 @@
 - **INP-HIER-001** A hierarchy member SHALL be identified by its path of non-blank levels from the top, so blank lower levels (ragged hierarchies) are allowed and a name may repeat under different parents. Test: `tests/inputs.test.ts`.
 - **INP-HIER-002** A row with a blank top level, or a blank level above a filled level, SHALL be an error. Test: `tests/inputs.test.ts`.
 - **INP-HIER-003** Every hierarchy level SHALL be a dimension column. Test: `tests/inputs.test.ts`.
+- **INP-SUG-001** On upload the app SHALL suggest a marking: `Version` as a dimension; Description, Notes or Comment ignored; a column of ISO dates as the date (later date columns as attributes); whole numbers as integer facts; other numbers as decimal facts; anything else as a dimension. Test: `tests/app.test.ts`.

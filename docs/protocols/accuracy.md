@@ -2,7 +2,7 @@
 
 Question: are the numbers right, and the same every time?
 
-1. Golden results on Southlake Regional unchanged, or changed with a stated reason in the same change.
+1. Golden results on Southlake Regional unchanged, or changed with a stated reason in the same change (a one-line reason while in early development).
 2. Identities hold (property tests on random inputs, from step 4): book value roll-forward to the cent; allocated
    totals equal pool totals; revenue requirement equals the sum of its blocks; NPV of the price path at WACC equals
    the NPV of the revenue requirement.

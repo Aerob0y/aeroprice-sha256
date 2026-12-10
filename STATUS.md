@@ -3,8 +3,8 @@
 | Step | What | State |
 | --- | --- | --- |
 | 1 | Skeleton: contracts, engine core, two starter nodes, golden tests, docs and protocols | Done (main) |
-| 2 | Southlake Regional dummy data with hierarchies and versions; CSV reader, column marking; xlsx templates | In review |
-| 3 | Inputs module: xlsx reading, suggested marking, upload screen | Next |
+| 2 | Southlake Regional dummy data with hierarchies and versions; CSV reader, column marking; xlsx templates | Done |
+| 3 | Working app for inputs: upload CSV/xlsx, marking, hierarchies, cell edits, input charts with drill-down, encrypted save/open, engine in a worker | In review |
 | 4 | Calculation nodes: time grid to building blocks | |
 | 5 | Price path, tilt switches, confirmation, scenario comparison | |
 | 6 | ComCom view and IRR proof | |

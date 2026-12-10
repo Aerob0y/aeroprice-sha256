@@ -75,6 +75,29 @@ export function resolveVersion(table: Table, versions: Table, version: string): 
   };
 }
 
+/**
+ * Add up rows that share a key. Attributes must agree between rows added together.
+ * Rows come out sorted by key.
+ */
+export function sumByKey(rows: Table["rows"], columns: Table["columns"], keyCols: readonly string[], tableName: string): Table["rows"] {
+  const facts = columns.filter((c) => c.role === "fact");
+  const attrCols = columns.filter((c) => c.role === "attribute").map((c) => c.name);
+  const out = new Map<string, Table["rows"][number]>();
+  for (const r of rows) {
+    const key = JSON.stringify(keyCols.map((k) => r[k] ?? null));
+    const prev = out.get(key);
+    if (!prev) {
+      out.set(key, Object.fromEntries(columns.map((c) => [c.name, r[c.name] ?? null])));
+      continue;
+    }
+    for (const a of attrCols) {
+      if (prev[a] !== r[a]) throw new Error(`${tableName}: rows for the same item disagree on ${a} ("${String(prev[a])}" and "${String(r[a])}")`);
+    }
+    for (const f of facts) prev[f.name] = addCells(prev[f.name]!, r[f.name] ?? null, f.type, tableName, f.name);
+  }
+  return [...out.keys()].sort().map((k) => out.get(k)!);
+}
+
 function addCells(a: Table["rows"][number][string], b: Table["rows"][number][string], type: string, table: string, col: string) {
   if (a === null) return b;
   if (b === null) return a;

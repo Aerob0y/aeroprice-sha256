@@ -50,7 +50,7 @@ describe("engine recalculation", () => {
         },
       },
     ]);
-    expect(() => engine.run(southlakeState())).toThrow();
+    expect(engine.run(southlakeState()).errors.naughty).toBeDefined();
   });
 
   it("refuses a result that breaks the Table contract (covers ENG-008)", () => {
@@ -62,6 +62,20 @@ describe("engine recalculation", () => {
         run: () => ({ name: "bad", columns: [{ name: "x", role: "fact", type: "integer" }], rows: [{ y: 1 }] }),
       },
     ]);
-    expect(() => engine.run(southlakeState())).toThrow(/missing \[x\]/);
+    expect(engine.run(southlakeState()).errors.bad).toMatch(/missing \[x\]/);
+  });
+
+  it("records a failing node's error, skips its dependents and runs the rest (covers ENG-010)", () => {
+    const table = { name: "t", columns: [{ name: "x", role: "fact" as const, type: "integer" as const }], rows: [] };
+    const engine = new Engine([
+      { id: "a", version: 1, reads: { datasets: [], settings: [], nodes: [] }, run: () => { throw new Error("boom"); } },
+      { id: "b", version: 1, reads: { datasets: [], settings: [], nodes: ["a"] }, run: () => table },
+      { id: "c", version: 1, reads: { datasets: [], settings: [], nodes: [] }, run: () => table },
+    ]);
+    const report = engine.run(southlakeState());
+    expect(report.errors).toEqual({ a: "boom" });
+    expect(report.skipped).toEqual(["b"]);
+    expect(report.ran).toEqual(["c"]);
+    expect(engine.has("b")).toBe(false);
   });
 });

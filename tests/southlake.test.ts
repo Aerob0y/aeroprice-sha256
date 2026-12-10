@@ -1,5 +1,6 @@
 /** The dummy airport loads cleanly and contains the edge cases it is meant to test. */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { resolveVersion } from "../src/calc/versions.js";
@@ -69,7 +70,7 @@ describe("Southlake Regional dummy data (covers DATA-001)", () => {
 describe("downloadable templates (covers DATA-002)", () => {
   it("hold the same rows as the CSV files, one sheet per dataset", async () => {
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.readFile(new URL("../templates/southlake-templates.xlsx", import.meta.url).pathname);
+    await wb.xlsx.readFile(fileURLToPath(new URL("../templates/southlake-templates.xlsx", import.meta.url)));
     for (const [name, m] of Object.entries(southlakeMarking)) {
       const csv = parseCsv(readFileSync(new URL(`../data/southlake/${m.file}`, import.meta.url), "utf8"));
       const ws = wb.getWorksheet(name);
