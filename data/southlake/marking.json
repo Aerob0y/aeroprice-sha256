@@ -431,6 +431,11 @@
         "name": "Time band",
         "role": "attribute",
         "type": "string"
+      },
+      {
+        "name": "Share",
+        "role": "attribute",
+        "type": "decimal"
       }
     ]
   }

@@ -9,3 +9,4 @@
 9. Keep checking light while the product is early: run `npm test` once at the end of a change, not after every edit.
 7. No real client data (ZQN, DUD or any other airport) is ever committed here. Use Southlake Regional.
 8. Keep `STATUS.md` current: what is built, what is next.
+10. Plan, pick up and report AI work as in `AI-WORKFLOW.md` (issue labels `ai:inbox`, `ai:current`, `ai:backlog`, `ai:doing`, `ai:review`). Reviewer agents are in `.claude/agents/`; see `docs/protocols/reviewers.md`.

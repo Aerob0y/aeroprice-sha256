@@ -30,10 +30,11 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
       ...(prefer ? { Version: [prefer] } : {}),
       ...(pools[0] ? { Pool: [pools[0]] } : {}),
       // Never stack different units: charge volumes start on passenger charges only.
-      ...(node === "charge_volumes" ? { Basis: ["Passengers"] } : {}),
+      ...(node === "charge_volumes" || node === "prices" ? { Basis: ["Passengers"] } : {}),
     },
     drill: h ? { hierarchy: h.name, path: [] } : null,
-    type: "stacked",
+    // Prices are rates: never stack them.
+    type: node === "prices" || node === "periods" ? "line" : "stacked",
   };
 }
 

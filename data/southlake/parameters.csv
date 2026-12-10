@@ -1,7 +1,10 @@
 Version,Date,Parameter,Value,Unit
 Base,,WACC,0.0742,rate
 Base,,Tax rate,0.28,rate
+Base,,Leverage,0.41,share
+Base,,Cost of debt,0.058,rate
 Board,,WACC,0.0715,rate
+Base,2025-07-01,CPI,0.027,rate
 Base,2026-07-01,CPI,0.025,rate
 Base,2027-07-01,CPI,0.023,rate
 Base,2028-07-01,CPI,0.021,rate

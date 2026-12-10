@@ -50,7 +50,7 @@ export type AppState = z.infer<typeof AppState>;
 export const emptyState = (name = "New model"): AppState => ({
   name,
   sources: {},
-  settings: { yearEndMonth: 6, firstFY: 2026, lastFY: 2032 },
+  settings: { yearEndMonth: 6, firstFY: 2026, lastFY: 2032, pricingPeriods: "Period 1: FY2028-FY2032", cashFlowTiming: "mid-year", priceEscalation: "CPI" },
   charts: [],
   log: [],
 });

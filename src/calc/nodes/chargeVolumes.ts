@@ -1,7 +1,7 @@
 /**
  * Charge volumes (spec CALC-CHG). For each charge, the traffic it would be
  * levied on: its Basis names a traffic fact (Passengers, Movements, MCTOW), and
- * every other filled attribute of the charge (Market, Aircraft, Weight band,
+ * every other filled attribute of the charge except Share (Market, Aircraft, Weight band,
  * Time band, ...) must match the traffic row. A blank attribute means "all".
  */
 import type { CalcNode } from "../../contracts/node.js";
@@ -9,11 +9,11 @@ import type { Table } from "../../contracts/table.js";
 import { inputNodeId } from "./inputs.js";
 
 export const CHARGE_VOLUMES = "charge_volumes";
-const NOT_FILTERS = new Set(["Charge", "Recovers", "Basis"]);
+const NOT_FILTERS = new Set(["Charge", "Recovers", "Basis", "Share"]);
 
 export const chargeVolumesNode: CalcNode = {
   id: CHARGE_VOLUMES,
-  version: 1,
+  version: 2,
   reads: { datasets: ["charges"], settings: [], nodes: [inputNodeId("traffic")] },
   run({ datasets, nodes }) {
     const charges = datasets.charges!;

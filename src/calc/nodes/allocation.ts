@@ -116,14 +116,17 @@ export const allocationNode: CalcNode = {
   },
 };
 
-/** Spread a cost dataset's amounts along the allocation routes of its Pool. */
-export function allocatedNode(dataset: string): CalcNode {
+/**
+ * Spread a table's amounts along the allocation routes of its Pool. The table is the
+ * input node of a dataset, or another node (e.g. asset_roll) when `source` is given.
+ */
+export function allocatedNode(dataset: string, source: string = inputNodeId(dataset)): CalcNode {
   return {
     id: allocatedId(dataset),
     version: 1,
-    reads: { datasets: [], settings: [], nodes: [inputNodeId(dataset), ALLOCATION] },
+    reads: { datasets: [], settings: [], nodes: [source, ALLOCATION] },
     run({ nodes }) {
-      const costs = nodes[inputNodeId(dataset)]!;
+      const costs = nodes[source]!;
       const alloc = nodes[ALLOCATION]!;
       const steps = alloc.columns.filter((c) => c.name.startsWith("Step "));
       const byStart = new Map<string, Table["rows"]>();

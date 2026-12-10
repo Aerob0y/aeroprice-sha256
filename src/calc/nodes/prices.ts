@@ -1,0 +1,139 @@
+/**
+ * Prices and revenue (spec CALC-PRC). Node "prices": for every priced version,
+ * pricing period and charge, one row per year of the period with the price,
+ * the revenue it earns, and the revenue requirement it recovers.
+ *
+ *   Requirement  = building-block revenue requirement of the charge's end point
+ *                  (Recovers) x the charge's Share ($000)
+ *   Price index  = 1 in the first year; then x (1 + CPI) each year ("CPI"),
+ *                  or 1 throughout ("Flat") (setting priceEscalation)
+ *   Discount     = 1 / (1 + WACC)^(discount years), WACC of the period's first year
+ *   First price  = 1000 x PV(requirement) / PV(volume x index)   ($ per unit of basis)
+ *   Price        = first price x index;  Revenue = price x volume / 1000 ($000)
+ * so the present value of revenue equals the present value of the requirement
+ * over each period, for each charge.
+ */
+import type { CalcNode } from "../../contracts/node.js";
+import type { Table } from "../../contracts/table.js";
+import { Decimal } from "../decimal.js";
+import { parameterLookup } from "../parameters.js";
+import { stringSetting } from "../settings.js";
+import { BUILDING_BLOCKS } from "./buildingBlocks.js";
+import { CHARGE_VOLUMES } from "./chargeVolumes.js";
+import { inputNodeId } from "./inputs.js";
+import { PERIODS } from "./periods.js";
+
+export const PRICES = "prices";
+const ZERO = new Decimal(0);
+const ONE = new Decimal(1);
+
+/** Each charge's share of its end point's requirement. Blank means 1 and is allowed only for a sole charge. */
+export function chargeShares(charges: Table): Map<string, Decimal> {
+  const byEnd = new Map<string, Table["rows"]>();
+  for (const c of charges.rows) {
+    const end = String(c.Recovers ?? "");
+    if (end === "") throw new Error(`charges: "${String(c.Charge)}" does not say which end point it recovers`);
+    byEnd.set(end, [...(byEnd.get(end) ?? []), c]);
+  }
+  const out = new Map<string, Decimal>();
+  for (const [end, list] of byEnd) {
+    const blank = list.filter((c) => c.Share === null || c.Share === undefined || c.Share === "");
+    if (blank.length && list.length > 1) throw new Error(`charges: ${end} is recovered by ${list.length} charges, so each needs a Share`);
+    let total = ZERO;
+    for (const c of list) {
+      const share = blank.length ? ONE : new Decimal(String(c.Share));
+      if (share.isNegative()) throw new Error(`charges: "${String(c.Charge)}" has a negative share`);
+      out.set(String(c.Charge), share);
+      total = total.plus(share);
+    }
+    if (!total.equals(1)) throw new Error(`charges: shares of the charges recovering ${end} add to ${total.toString()}, not 1`);
+  }
+  return out;
+}
+
+export const pricesNode: CalcNode = {
+  id: PRICES,
+  version: 1,
+  reads: {
+    datasets: ["charges"],
+    settings: ["priceEscalation"],
+    nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters")],
+  },
+  run({ datasets, settings, nodes }) {
+    const escalation = stringSetting(settings, "priceEscalation");
+    if (escalation !== "CPI" && escalation !== "Flat") throw new Error(`priceEscalation must be "CPI" or "Flat", got "${escalation}"`);
+    const params = parameterLookup(nodes[inputNodeId("parameters")]!);
+    const shares = chargeShares(datasets.charges!);
+    const requirement = new Map<string, Decimal>();
+    for (const r of nodes[BUILDING_BLOCKS]!.rows) requirement.set(JSON.stringify([r.Version, r.FY, r["End point"]]), new Decimal(String(r["Revenue requirement"])));
+    const volume = new Map<string, Decimal>();
+    for (const r of nodes[CHARGE_VOLUMES]!.rows) volume.set(JSON.stringify([r.Version, r.FY, r.Charge]), new Decimal(String(r.Volume)));
+    const periods = new Map<string, { fy: string; discountYears: Decimal }[]>();
+    for (const p of nodes[PERIODS]!.rows) {
+      if (p.Period === null || p.Period === undefined) continue;
+      const name = String(p.Period);
+      periods.set(name, [...(periods.get(name) ?? []), { fy: String(p.FY), discountYears: new Decimal(String(p["Discount years"])) }]);
+    }
+    const charges = [...datasets.charges!.rows].sort((a, b) => (String(a.Charge) < String(b.Charge) ? -1 : 1));
+
+    const rows: Table["rows"] = [];
+    for (const version of params.versions) {
+      for (const [period, years] of periods) {
+        const wacc = params.need(version, years[0]!.fy, "WACC");
+        let index = ONE;
+        const timing = years.map((y, i) => {
+          if (i > 0 && escalation === "CPI") index = index.times(ONE.plus(params.need(version, y.fy, "CPI")));
+          return { ...y, index, discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)) };
+        });
+        for (const c of charges) {
+          const charge = String(c.Charge);
+          const share = shares.get(charge)!;
+          const lines = timing.map((t) => ({
+            ...t,
+            req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
+            vol: volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO,
+          }));
+          const pvReq = lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
+          const pvUnits = lines.reduce((s, l) => s.plus(l.vol.times(l.index).times(l.discount)), ZERO);
+          if (pvUnits.isZero() && !pvReq.isZero()) throw new Error(`prices: "${charge}" has costs to recover in ${period} (${version}) but no volume`);
+          const first = pvUnits.isZero() ? ZERO : pvReq.times(1000).dividedBy(pvUnits);
+          for (const l of lines) {
+            const price = first.times(l.index);
+            rows.push({
+              Version: version,
+              Period: period,
+              FY: l.fy,
+              Charge: charge,
+              Recovers: c.Recovers ?? null,
+              Basis: c.Basis ?? null,
+              Price: price.toString(),
+              Revenue: price.times(l.vol).dividedBy(1000).toString(),
+              "Revenue requirement": l.req.toString(),
+              Volume: l.vol.toString(),
+              "Price index": l.index.toString(),
+              "Discount factor": l.discount.toString(),
+            });
+          }
+        }
+      }
+    }
+    return {
+      name: PRICES,
+      columns: [
+        { name: "Version", role: "dimension", type: "string" },
+        { name: "Period", role: "attribute", type: "string" },
+        { name: "FY", role: "dimension", type: "string" },
+        { name: "Charge", role: "dimension", type: "string" },
+        { name: "Recovers", role: "attribute", type: "string" },
+        { name: "Basis", role: "attribute", type: "string" },
+        { name: "Price", role: "fact", type: "decimal", unit: "$ per unit of basis" },
+        { name: "Revenue", role: "fact", type: "decimal", unit: "$000" },
+        { name: "Revenue requirement", role: "fact", type: "decimal", unit: "$000" },
+        { name: "Volume", role: "fact", type: "decimal", unit: "by basis" },
+        { name: "Price index", role: "fact", type: "decimal", unit: "index" },
+        { name: "Discount factor", role: "fact", type: "decimal", unit: "factor" },
+      ],
+      rows,
+    };
+  },
+};
