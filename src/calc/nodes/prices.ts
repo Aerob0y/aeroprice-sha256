@@ -14,6 +14,14 @@
  *   Price        = first price x index;  Revenue = price x volume / 1000 ($000)
  * so the present value of revenue equals the present value of the requirement
  * over each period, for each charge.
+ *
+ * Locked years (CALC-PRC-007..009): when a `past_prices` dataset is loaded, a
+ * year with a row for the charge keeps its set price and earns its known
+ * revenue (the Revenue given, else set price x volume). It carries no weight in
+ * the solve; its known revenue is netted off the requirement:
+ *   First price  = 1000 x (PV(requirement) - PV(known revenue)) / PV(unlocked volume x index)
+ * so the remaining years recover whatever makes the whole period's PV zero:
+ * an implicit wash-up of past over- or under-recovery.
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
@@ -22,10 +30,12 @@ import { parameterLookup, type Parameters } from "../parameters.js";
 import { stringSetting } from "../settings.js";
 import { BUILDING_BLOCKS } from "./buildingBlocks.js";
 import { CHARGE_VOLUMES } from "./chargeVolumes.js";
-import { inputNodeId } from "./inputs.js";
+import { ALL_YEARS, inputNodeId } from "./inputs.js";
 import { PERIODS } from "./periods.js";
 
 export const PRICES = "prices";
+/** The optional dataset of locked years: set price and/or known revenue by version, year and charge. */
+export const PAST_PRICES = "past_prices";
 const ZERO = new Decimal(0);
 const ONE = new Decimal(1);
 
@@ -58,96 +68,138 @@ export function chargeTilt(params: Parameters, version: string, fy: string, char
   return params.get(version, fy, `Tilt: ${charge}`) ?? params.get(version, fy, "Tilt") ?? ZERO;
 }
 
-export const pricesNode: CalcNode = {
-  id: PRICES,
-  version: 2,
-  reads: {
-    datasets: ["charges"],
-    settings: ["priceEscalation"],
-    nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters")],
-  },
-  run({ datasets, settings, nodes }) {
-    const escalation = stringSetting(settings, "priceEscalation");
-    if (escalation !== "CPI" && escalation !== "Flat") throw new Error(`priceEscalation must be "CPI" or "Flat", got "${escalation}"`);
-    const params = parameterLookup(nodes[inputNodeId("parameters")]!);
-    const shares = chargeShares(datasets.charges!);
-    const requirement = new Map<string, Decimal>();
-    for (const r of nodes[BUILDING_BLOCKS]!.rows) requirement.set(JSON.stringify([r.Version, r.FY, r["End point"]]), new Decimal(String(r["Revenue requirement"])));
-    const volume = new Map<string, Decimal>();
-    for (const r of nodes[CHARGE_VOLUMES]!.rows) volume.set(JSON.stringify([r.Version, r.FY, r.Charge]), new Decimal(String(r.Volume)));
-    const periods = new Map<string, { fy: string; discountYears: Decimal }[]>();
-    for (const p of nodes[PERIODS]!.rows) {
-      if (p.Period === null || p.Period === undefined) continue;
-      const name = String(p.Period);
-      periods.set(name, [...(periods.get(name) ?? []), { fy: String(p.FY), discountYears: new Decimal(String(p["Discount years"])) }]);
-    }
-    const charges = [...datasets.charges!.rows].sort((a, b) => (String(a.Charge) < String(b.Charge) ? -1 : 1));
+interface Locked {
+  price: Decimal | null;
+  revenue: Decimal | null;
+}
 
-    const rows: Table["rows"] = [];
-    for (const version of params.versions) {
-      for (const [period, years] of periods) {
-        const wacc = params.need(version, years[0]!.fy, "WACC");
-        const timing = years.map((y, i) => ({
-          ...y,
-          cpi: i > 0 && escalation === "CPI" ? params.need(version, y.fy, "CPI") : ZERO,
-          discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)),
-        }));
-        for (const c of charges) {
-          const charge = String(c.Charge);
-          const share = shares.get(charge)!;
-          let index = ONE;
-          const lines = timing.map((t, i) => {
-            const tilt = chargeTilt(params, version, t.fy, charge);
-            if (i > 0) index = index.times(ONE.plus(t.cpi)).times(ONE.plus(tilt));
-            return { ...t, index, tilt };
-          }).map((t) => ({
-            ...t,
-            req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
-            vol: volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO,
+/** Locked years from `input:past_prices`, by version, year and charge. A row with neither price nor revenue locks nothing; undated rows and unknown charges are errors. */
+export function lockedYears(table: Table | undefined, charges: ReadonlySet<string>): Map<string, Locked> {
+  const out = new Map<string, Locked>();
+  if (!table) return out;
+  const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : new Decimal(String(v)));
+  for (const r of table.rows) {
+    const charge = String(r.Charge ?? "");
+    const price = num(r.Price);
+    const revenue = num(r.Revenue);
+    if (price === null && revenue === null) continue; // nothing to lock: a child version can blank a parent's row to unlock the year
+    if (!charges.has(charge)) throw new Error(`past_prices: "${charge}" (${String(r.Version)}) is not a charge in charges`);
+    if (r.FY === null || r.FY === undefined || r.FY === ALL_YEARS) throw new Error(`past_prices: the row for "${charge}" (${String(r.Version)}) has no date; a locked year needs one`);
+    out.set(JSON.stringify([String(r.Version), String(r.FY), charge]), { price, revenue });
+  }
+  return out;
+}
+
+/** The prices node; with `pastPrices` it also reads `input:past_prices` and holds its years locked. */
+export function makePricesNode(pastPrices: boolean): CalcNode {
+  return {
+    id: PRICES,
+    version: 3,
+    reads: {
+      datasets: ["charges"],
+      settings: ["priceEscalation"],
+      nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters"), ...(pastPrices ? [inputNodeId(PAST_PRICES)] : [])],
+    },
+    run({ datasets, settings, nodes }) {
+      const escalation = stringSetting(settings, "priceEscalation");
+      if (escalation !== "CPI" && escalation !== "Flat") throw new Error(`priceEscalation must be "CPI" or "Flat", got "${escalation}"`);
+      const params = parameterLookup(nodes[inputNodeId("parameters")]!);
+      const shares = chargeShares(datasets.charges!);
+      const requirement = new Map<string, Decimal>();
+      for (const r of nodes[BUILDING_BLOCKS]!.rows) requirement.set(JSON.stringify([r.Version, r.FY, r["End point"]]), new Decimal(String(r["Revenue requirement"])));
+      const volume = new Map<string, Decimal>();
+      for (const r of nodes[CHARGE_VOLUMES]!.rows) volume.set(JSON.stringify([r.Version, r.FY, r.Charge]), new Decimal(String(r.Volume)));
+      const periods = new Map<string, { fy: string; discountYears: Decimal }[]>();
+      for (const p of nodes[PERIODS]!.rows) {
+        if (p.Period === null || p.Period === undefined) continue;
+        const name = String(p.Period);
+        periods.set(name, [...(periods.get(name) ?? []), { fy: String(p.FY), discountYears: new Decimal(String(p["Discount years"])) }]);
+      }
+      const charges = [...datasets.charges!.rows].sort((a, b) => (String(a.Charge) < String(b.Charge) ? -1 : 1));
+      const locked = lockedYears(nodes[inputNodeId(PAST_PRICES)], new Set(charges.map((c) => String(c.Charge))));
+
+      const rows: Table["rows"] = [];
+      for (const version of params.versions) {
+        for (const [period, years] of periods) {
+          const wacc = params.need(version, years[0]!.fy, "WACC");
+          const timing = years.map((y, i) => ({
+            ...y,
+            cpi: i > 0 && escalation === "CPI" ? params.need(version, y.fy, "CPI") : ZERO,
+            discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)),
           }));
-          const pvReq = lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
-          const pvUnits = lines.reduce((s, l) => s.plus(l.vol.times(l.index).times(l.discount)), ZERO);
-          if (pvUnits.isZero() && !pvReq.isZero()) throw new Error(`prices: "${charge}" has costs to recover in ${period} (${version}) but no volume`);
-          const first = pvUnits.isZero() ? ZERO : pvReq.times(1000).dividedBy(pvUnits);
-          for (const l of lines) {
-            const price = first.times(l.index);
-            rows.push({
-              Version: version,
-              Period: period,
-              FY: l.fy,
-              Charge: charge,
-              Recovers: c.Recovers ?? null,
-              Basis: c.Basis ?? null,
-              Price: price.toString(),
-              Revenue: price.times(l.vol).dividedBy(1000).toString(),
-              "Revenue requirement": l.req.toString(),
-              Volume: l.vol.toString(),
-              "Price index": l.index.toString(),
-              Tilt: l.tilt.toString(),
-              "Discount factor": l.discount.toString(),
+          for (const c of charges) {
+            const charge = String(c.Charge);
+            const share = shares.get(charge)!;
+            let index = ONE;
+            const lines = timing.map((t, i) => {
+              const tilt = chargeTilt(params, version, t.fy, charge);
+              if (i > 0) index = index.times(ONE.plus(t.cpi)).times(ONE.plus(tilt));
+              return { ...t, index, tilt };
+            }).map((t) => {
+              const vol = volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO;
+              const lock = locked.get(JSON.stringify([version, t.fy, charge]));
+              const known = lock ? (lock.revenue ?? lock.price!.times(vol).dividedBy(1000)) : null;
+              return {
+                ...t,
+                req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
+                vol,
+                known,
+                // A locked year shows its set price, else the price its known revenue implies (0 with no volume).
+                setPrice: lock ? (lock.price ?? (vol.isZero() ? ZERO : known!.times(1000).dividedBy(vol))) : null,
+              };
             });
+            const pvReq = lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
+            const pvKnown = lines.reduce((s, l) => (l.known ? s.plus(l.known.times(l.discount)) : s), ZERO);
+            const pvUnits = lines.reduce((s, l) => (l.known ? s : s.plus(l.vol.times(l.index).times(l.discount))), ZERO);
+            const toSolve = pvReq.minus(pvKnown);
+            const open = lines.some((l) => !l.known);
+            if (open && pvUnits.isZero() && !toSolve.isZero()) throw new Error(`prices: "${charge}" has costs to recover in ${period} (${version}) but no volume`);
+            const first = pvUnits.isZero() ? ZERO : toSolve.times(1000).dividedBy(pvUnits);
+            for (const l of lines) {
+              const price = l.setPrice ?? first.times(l.index);
+              rows.push({
+                Version: version,
+                Period: period,
+                FY: l.fy,
+                Charge: charge,
+                Recovers: c.Recovers ?? null,
+                Basis: c.Basis ?? null,
+                Price: price.toString(),
+                Revenue: (l.known ?? price.times(l.vol).dividedBy(1000)).toString(),
+                "Revenue requirement": l.req.toString(),
+                Volume: l.vol.toString(),
+                "Price index": l.index.toString(),
+                Tilt: l.tilt.toString(),
+                "Discount factor": l.discount.toString(),
+                Locked: l.known ? "Yes" : "No",
+              });
+            }
           }
         }
       }
-    }
-    return {
-      name: PRICES,
-      columns: [
-        { name: "Version", role: "dimension", type: "string" },
-        { name: "Period", role: "attribute", type: "string" },
-        { name: "FY", role: "dimension", type: "string" },
-        { name: "Charge", role: "dimension", type: "string" },
-        { name: "Recovers", role: "attribute", type: "string" },
-        { name: "Basis", role: "attribute", type: "string" },
-        { name: "Price", role: "fact", type: "decimal", unit: "$ per unit of basis" },
-        { name: "Revenue", role: "fact", type: "decimal", unit: "$000" },
-        { name: "Revenue requirement", role: "fact", type: "decimal", unit: "$000" },
-        { name: "Volume", role: "fact", type: "decimal", unit: "by basis" },
-        { name: "Price index", role: "fact", type: "decimal", unit: "index" },
-        { name: "Tilt", role: "fact", type: "decimal", unit: "rate" },
-        { name: "Discount factor", role: "fact", type: "decimal", unit: "factor" },
-      ],
-      rows,
-    };
-  },
-};
+      return {
+        name: PRICES,
+        columns: [
+          { name: "Version", role: "dimension", type: "string" },
+          { name: "Period", role: "attribute", type: "string" },
+          { name: "FY", role: "dimension", type: "string" },
+          { name: "Charge", role: "dimension", type: "string" },
+          { name: "Recovers", role: "attribute", type: "string" },
+          { name: "Basis", role: "attribute", type: "string" },
+          { name: "Price", role: "fact", type: "decimal", unit: "$ per unit of basis" },
+          { name: "Revenue", role: "fact", type: "decimal", unit: "$000" },
+          { name: "Revenue requirement", role: "fact", type: "decimal", unit: "$000" },
+          { name: "Volume", role: "fact", type: "decimal", unit: "by basis" },
+          { name: "Price index", role: "fact", type: "decimal", unit: "index" },
+          { name: "Tilt", role: "fact", type: "decimal", unit: "rate" },
+          { name: "Discount factor", role: "fact", type: "decimal", unit: "factor" },
+          { name: "Locked", role: "attribute", type: "string" },
+        ],
+        rows,
+      };
+    },
+  };
+}
+
+/** The prices node without locked years (no `past_prices` dataset loaded). */
+export const pricesNode: CalcNode = makePricesNode(false);

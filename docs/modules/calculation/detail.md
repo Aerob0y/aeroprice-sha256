@@ -77,6 +77,34 @@ A dated row applies to that financial year's step (the first year of a period ha
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
 
+## Locked years and past revenue (implicit wash-up)
+
+A pricing period that started in the past can be re-solved part-way through. An optional `past_prices` dataset
+(columns Version, Date, Charge, Price, Revenue; Price in $ per unit of basis, Revenue in $000) locks a charge's year:
+
+- its revenue is the **Revenue** given (actual revenue, for history), otherwise **Price x the current volume
+  forecast** (a set price for a future year);
+- it carries no weight in the solve, and its known revenue is netted off the requirement:
+  first price = 1000 x (PV(requirement) - PV(known revenue)) / PV(volume x price index of the unlocked years);
+- discounting still runs from the period start, so the remaining years recover whatever makes the whole period's PV
+  zero: past over- or under-recovery is washed up at the WACC.
+
+The `prices` result marks these years `Locked` = "Yes". Rows follow version inheritance like any input, so a child
+version inherits its parent's locked years.
+
+Choices made (for Michael to confirm):
+
+- **Both given:** Revenue wins for the money and Price is the price shown. **Revenue only:** the price shown is
+  revenue / volume (0 when there is no volume).
+- **The price index keeps running** through locked years, so the unlocked years' prices keep the path's shape
+  (CPI and tilt) from where an unlocked path would have been; locking years at their solved prices changes nothing.
+- **Every year locked:** nothing is solved and the set prices stand; confirmation then shows the gap.
+- A row with neither price nor revenue locks nothing, so a child version can unlock a parent's year with a blank row.
+  Rows for years outside every pricing period are ignored. An undated row or an unknown charge is an error.
+- Southlake's sample files have no `past_prices` file yet (the tests add one); a sample "set prices" version could
+  be added with the next data refresh.
+- Taxes: the building-block tax does not depend on revenue, so known revenue is before tax and netted off as is.
+
 ## Confirmation: IRR equals the WACC
 
 `confirmation` proves each priced version: over each pricing period and for each end point a charge recovers, an

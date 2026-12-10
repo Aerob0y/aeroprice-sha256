@@ -34,7 +34,7 @@ flowchart LR
 | `asset_roll` | `input:assets`, `input:asset_classes`, `input:capex`, `input:parameters` | Opening, additions, revaluation, depreciation, disposals, closing per asset line | Step 5 |
 | `allocated:asset_roll` | `asset_roll`, `allocation` | Asset values spread to end points | Step 5 |
 | `building_blocks` | `allocated:opex`, `allocated:asset_roll`, `input:parameters` | Revenue requirement and its parts per end point | Step 5 |
-| `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); setting `priceEscalation` | Price path, revenue and requirement per charge and year | Step 5 |
+| `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt), `input:past_prices` when loaded; setting `priceEscalation` | Price path, revenue and requirement per charge and year; locked years keep their set price and known revenue | Step 5 |
 | `price_build_up` | `prices`, `building_blocks` | Each charge's price per year split into Opex, Depreciation, Return on capital, Tax and Revaluation (chart C03) | Step 5 |
 | `confirmation` | `prices`, `building_blocks`, `allocated:asset_roll`, `periods`, `input:parameters` | Per version, period and end point: PV of cash flows against the opening asset value, difference and pass (IRR = WACC) | Step 5 |
 | `comparison` | dataset `versions`, `prices`, `building_blocks` | Each priced version against its base (parent, or nearest priced ancestor): price, revenue and requirement by block, with difference and % difference | Step 5 |
