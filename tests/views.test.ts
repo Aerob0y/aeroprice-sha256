@@ -10,7 +10,7 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { averagePriceSpec, periodStarts, pricePathSpec } from "../src/graphing/views.js";
+import { averagePriceSpec, BLOCKS, buildingBlocksData, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
 import { withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
 import { southlakeState } from "./southlake.js";
 
@@ -99,5 +99,30 @@ describe("average_price node", () => {
     };
     const rows = averagePriceNode.run({ datasets: {}, settings: {}, nodes: { prices } }).rows;
     expect(rows.map((r) => [r.FY, r["Average price"], r.Revenue])).toEqual([["FY1", null, "0"], ["FY2", new Decimal(10000).dividedBy(3).toString(), "10"]]);
+  });
+});
+
+describe("required revenue view", () => {
+  const priced = pricedEndPoints(result("prices"));
+
+  it("stacks the blocks to the revenue requirement of the same rows in every year (covers GRA-RR-001)", () => {
+    const data = buildingBlocksData(result("building_blocks"), BASE_BOARD, priced);
+    expect(data.series.map((s) => s.name)).toEqual([...BLOCKS, REQUIREMENT, `${REQUIREMENT} (Board)`]);
+    expect(data.categories).toEqual(["FY2026", "FY2027", "FY2028", "FY2029", "FY2030", "FY2031", "FY2032"]);
+    data.categories.forEach((fy, i) => {
+      const stack = sum(BLOCKS.map((b) => valueAt(data, b, fy)));
+      expect(stack.minus(data.series[BLOCKS.length]!.values[i]!).abs().lt("1e-12")).toBe(true);
+      const rows = result("building_blocks").rows.filter((r) => r.Version === "Base" && r.FY === fy && priced.includes(String(r["End point"])));
+      expect(sum(rows.map((r) => String(r[REQUIREMENT]))).minus(data.series[BLOCKS.length]!.values[i]!).abs().lt("1e-12")).toBe(true);
+    });
+    expect(data.series.find((s) => s.name === "Revaluation")!.values.every((v) => v === null || Number(v) <= 0)).toBe(true);
+    expect(priced).not.toContain("Commercial");
+  });
+
+  it("filters to one end point when one is chosen (covers GRA-RR-002)", () => {
+    const data = buildingBlocksData(result("building_blocks"), { version: "Base", baseline: null }, ["International"]);
+    expect(data.series.map((s) => s.name)).toEqual([...BLOCKS, REQUIREMENT]);
+    const row = result("building_blocks").rows.find((r) => r.Version === "Base" && r.FY === "FY2030" && r["End point"] === "International")!;
+    for (const m of [...BLOCKS, REQUIREMENT]) expect(new Decimal(valueAt(data, m, "FY2030")!).minus(String(row[m])).abs().lt("1e-15")).toBe(true);
   });
 });

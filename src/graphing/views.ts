@@ -60,3 +60,29 @@ export function pricePathSpec(pick: VersionPick, basis: string): ChartSpec {
 export function averagePriceSpec(pick: VersionPick): ChartSpec {
   return spec({ title: "Average price per passenger", node: "average_price", measure: "Average price", x: "FY", series: null, filters: { Version: versionFilter(pick) } });
 }
+
+/** The parts of the revenue requirement, in stacking order (C04). Revaluation is negative in `building_blocks`. */
+export const BLOCKS = ["Opex", "Depreciation", "Return on capital", "Tax", "Revaluation"] as const;
+export const REQUIREMENT = "Revenue requirement";
+
+/** Lay several one-series chart data side by side on the union of their categories. */
+function combine(parts: { name: string; data: ChartData }[], seriesColumn: string | null): ChartData {
+  const categories = [...new Set(parts.flatMap((p) => p.data.categories))].sort(naturalSort);
+  const series = parts.map(({ name, data }) => {
+    const only = data.series[0];
+    return { name, values: categories.map((c) => (only ? (only.values[data.categories.indexOf(c)] ?? null) : null)) };
+  });
+  return { categories, series, seriesColumn, versions: null };
+}
+
+/**
+ * C04: required revenue by building block for the chosen version, summed over the given end points: one series per
+ * block, then the requirement, then the baseline's requirement when a baseline is chosen.
+ */
+export function buildingBlocksData(table: Table, pick: VersionPick, endPoints: string[]): ChartData {
+  const one = (measure: string, version: string) =>
+    aggregate(table, spec({ title: "Required revenue", node: table.name, measure, x: "FY", series: null, filters: { Version: [version], "End point": endPoints } }));
+  const parts = [...BLOCKS, REQUIREMENT].map((m) => ({ name: m, data: one(m, pick.version) }));
+  if (pick.baseline && pick.baseline !== pick.version) parts.push({ name: `${REQUIREMENT} (${pick.baseline})`, data: one(REQUIREMENT, pick.baseline) });
+  return combine(parts, "Building block");
+}

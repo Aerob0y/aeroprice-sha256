@@ -30,3 +30,15 @@ How they are built:
   dollars per passenger (revenue is in $000, so 1000 x revenue / passengers).
 - `aggregate` sums with decimal.js at its default 20 significant digits, so a single value shown can differ from the
   result table after the 20th digit. Not changed here (shared code); noted for a later fix.
+
+### Required revenue (C04; #44)
+
+- The view combines one sum per block (`buildingBlocksData`) rather than a new node: each block is a fact column of
+  `building_blocks`, so the chart is still sums and filters. Revaluation is already negative in the result, so it
+  stacks below zero; the requirement is a dark line on top, and the baseline's requirement a dashed line.
+- Default scope is all priced end points; the picker lists every end point in the result, including ones no charge
+  recovers (Southlake: Commercial), so their requirement can be looked at too.
+- "Adds up exactly" is checked to 1e-12 rather than digit for digit, because `aggregate` rounds each sum to 20
+  significant digits (see above).
+- Only the chosen version's blocks are stacked; the baseline is shown as its requirement line only, so two stacks
+  never sit on top of each other.

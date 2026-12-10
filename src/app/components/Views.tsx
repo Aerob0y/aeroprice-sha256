@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, toCsv } from "../../graphing/aggregate.js";
-import { averagePriceSpec, distinctValues, periodStarts, pricePathSpec, type VersionPick } from "../../graphing/views.js";
+import { averagePriceSpec, buildingBlocksData, distinctValues, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
 import { Chart } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
@@ -64,6 +64,29 @@ export function withPeriodLabels(starts: { period: string; at: string }[], money
 }
 
 const dollars = (v: number) => `$${v.toFixed(2)}`;
+const INK = "#3d3d3a";
+
+/** Draw the named series as lines over the bars (not stacked), in one colour; `dashed` ones dashed and thinner. */
+export function withLines(lines: { name: string; colour: string; dashed?: boolean; yAxisIndex?: number }[]): Decorate {
+  return (option) => {
+    const series = seriesList(option).map((s) => {
+      const l = lines.find((x) => x.name === s.name);
+      if (!l) return s;
+      return {
+        ...s,
+        type: "line",
+        stack: undefined,
+        z: 5,
+        ...(l.yAxisIndex !== undefined ? { yAxisIndex: l.yAxisIndex } : {}),
+        itemStyle: { color: l.colour },
+        lineStyle: { color: l.colour, width: l.dashed ? 1.5 : 2.5, type: l.dashed ? [8, 4] : "solid" },
+        showSymbol: true,
+        symbolSize: 6,
+      };
+    });
+    return { ...option, series } as Option;
+  };
+}
 
 function download(name: string, body: string) {
   const url = URL.createObjectURL(new Blob([body], { type: "text/csv" }));
@@ -206,6 +229,48 @@ function AveragePrice({ results, pick }: { results: Results; pick: VersionPick }
   );
 }
 
+// ---------------------------------------------------------------- Required revenue
+
+/** Run a pure view builder safely: a missing node or column shows a message instead of breaking the page. */
+function useBuilt(build: () => ChartData | null, deps: unknown[]): { data: ChartData | null; error: string | null } {
+  return useMemo(() => {
+    try {
+      return { data: build(), error: null };
+    } catch (e) {
+      return { data: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+const ALL_PRICED = "";
+
+/** C04: the revenue requirement stacked by building block, the requirement as a line on top, baseline dashed. */
+function RequiredRevenue({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results.building_blocks;
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const ends = table ? distinctValues(table, "End point") : [];
+  const [end, setEnd] = useState(ALL_PRICED);
+  const chosen = end !== ALL_PRICED && ends.includes(end) ? end : ALL_PRICED;
+  const { data, error } = useBuilt(() => (table ? buildingBlocksData(table, pick, chosen === ALL_PRICED ? priced : [chosen]) : null), [table, pick, chosen, priced]);
+  const decorate = useMemo(
+    () => withLines([{ name: REQUIREMENT, colour: INK }, ...(pick.baseline ? [{ name: `${REQUIREMENT} (${pick.baseline})`, colour: INK, dashed: true }] : [])]),
+    [pick.baseline],
+  );
+  return (
+    <ViewCard
+      title="Required revenue by building block"
+      controls={<Pick label="End point" value={chosen} options={ends} onChange={setEnd} none={`All priced end points (${priced.length})`} />}
+      data={data}
+      error={error}
+      type="stacked"
+      unit={`$000 · ${chosen === ALL_PRICED ? "priced end points" : chosen} · revaluation below zero${pick.baseline ? " · dashed: baseline requirement" : ""}`}
+      decorate={decorate}
+      fold={false}
+      note="The bars add up to the revenue requirement line in every year. Priced end points are those a charge recovers."
+    />
+  );
+}
+
 // ---------------------------------------------------------------- The tab
 
 export function ViewsTab({ results }: { results: Results }) {
@@ -230,6 +295,8 @@ export function ViewsTab({ results }: { results: Results }) {
       <h2>Prices</h2>
       <PricePath results={results} pick={pick} />
       <AveragePrice results={results} pick={pick} />
+      <h2>Required revenue</h2>
+      <RequiredRevenue results={results} pick={pick} />
     </div>
   );
 }
