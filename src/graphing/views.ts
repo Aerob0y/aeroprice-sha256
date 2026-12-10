@@ -5,6 +5,7 @@
  */
 import type { ChartData, ChartSpec } from "../contracts/chart.js";
 import type { Table } from "../contracts/table.js";
+import Decimal from "decimal.js";
 import { aggregate, BLANK, naturalSort } from "./aggregate.js";
 
 /** The version picked for a view and an optional baseline to compare it with (drawn dashed or faded). */
@@ -121,4 +122,101 @@ export function opexPerPassengerData(table: Table, version: string): ChartData {
     ],
     null,
   );
+}
+
+/** C12: the default size, in the table's money unit ($000), from which a project is drawn on its own. */
+export const MAJOR_PROJECT = "5000";
+const CALL_OUT = "Call out";
+const flagged = (v: unknown) => v !== null && v !== undefined && /^(y|yes|true|1|x)$/i.test(String(v).trim());
+
+export interface CapexProjects {
+  data: ChartData;
+  /** Names of the "<Group> other" series (smaller projects, drawn hatched). */
+  minor: string[];
+}
+
+/**
+ * C12: capex of one version by FY, one segment per major project (total over the years shown at least `threshold`,
+ * or flagged in an optional `Call out` column) and one "<Group> other" segment per group for the rest. Segments are
+ * ordered by group, majors before the group's other, majors largest first. Every segment carries its group, so a
+ * group keeps one colour. Only years with capex are shown.
+ */
+export function capexProjectsData(table: Table, version: string, threshold: string = MAJOR_PROJECT): CapexProjects {
+  const rows = table.rows.filter((r) => text(r.Version) === version && r.Amount !== null && r.Amount !== undefined);
+  const byProject = new Map<string, { group: string; project: string; total: Decimal; flag: boolean; years: Map<string, Decimal> }>();
+  for (const r of rows) {
+    const group = text(r.Group), project = text(r.Project), fy = text(r.FY);
+    const key = JSON.stringify([group, project]);
+    const p = byProject.get(key) ?? { group, project, total: new Decimal(0), flag: false, years: new Map() };
+    p.total = p.total.plus(String(r.Amount));
+    p.flag ||= flagged(r[CALL_OUT]);
+    p.years.set(fy, (p.years.get(fy) ?? new Decimal(0)).plus(String(r.Amount)));
+    byProject.set(key, p);
+  }
+  const categories = [...new Set(rows.map((r) => text(r.FY)))].sort(naturalSort);
+  const groups = [...new Set([...byProject.values()].map((p) => p.group))].sort(naturalSort);
+  const series: ChartData["series"] = [];
+  const minor: string[] = [];
+  for (const group of groups) {
+    const list = [...byProject.values()].filter((p) => p.group === group);
+    const isMajor = (p: (typeof list)[number]) => p.flag || p.total.gte(threshold);
+    const majors = list.filter(isMajor).sort((a, b) => b.total.comparedTo(a.total) || naturalSort(a.project, b.project));
+    for (const p of majors) series.push({ name: p.project, group, values: categories.map((c) => p.years.get(c)?.toString() ?? null) });
+    const rest = list.filter((p) => !isMajor(p));
+    if (rest.length) {
+      const name = `${group} other`;
+      minor.push(name);
+      series.push({
+        name,
+        group,
+        values: categories.map((c) => {
+          const vals = rest.map((p) => p.years.get(c)).filter((v): v is Decimal => v !== undefined);
+          return vals.length ? vals.reduce((t, v) => t.plus(v), new Decimal(0)).toString() : null;
+        }),
+      });
+    }
+  }
+  return { data: { categories, series, seriesColumn: "Project", versions: null }, minor };
+}
+
+/** The capex total by FY of a version (for the baseline's dashed total line). */
+export function capexTotalData(table: Table, version: string): ChartData {
+  return aggregate(table, spec({ title: "Capex", node: table.name, measure: "Amount", x: "FY", series: null, filters: { Version: [version] } }));
+}
+
+/**
+ * GRC-12c: whether a segment's label fits inside it: the segment's share of the tallest year's total, times the plot
+ * height, must be at least the text height.
+ */
+export function labelFits(value: number, tallest: number, plotHeight: number, textHeight = 14): boolean {
+  return tallest > 0 && value > 0 && (value / tallest) * plotHeight >= textHeight;
+}
+
+/** C13: the twelve largest projects of a version over the years shown, largest first: their total and the part allocated to priced end points. */
+export function largestProjectsData(capex: Table, allocated: Table | undefined, version: string, priced: string[], limit = 12): ChartData {
+  const totals = aggregate(capex, spec({ title: "Largest projects", node: capex.name, measure: "Amount", x: "Project", series: null, filters: { Version: [version] } }));
+  const total = totals.series[0];
+  const ranked = total
+    ? totals.categories
+        .map((c, i) => ({ c, v: new Decimal(total.values[i] ?? "0") }))
+        .sort((a, b) => b.v.comparedTo(a.v) || naturalSort(a.c, b.c))
+        .slice(0, limit)
+    : [];
+  const categories = ranked.map((r) => r.c);
+  const pricedData = allocated
+    ? aggregate(allocated, spec({ title: "Largest projects", node: allocated.name, measure: "Amount", x: "Project", series: null, filters: { Version: [version], "End point": priced } }))
+    : null;
+  const pricedAt = (c: string) => {
+    const i = pricedData ? pricedData.categories.indexOf(c) : -1;
+    return i < 0 ? (pricedData ? "0" : null) : (pricedData!.series[0]?.values[i] ?? null);
+  };
+  return {
+    categories,
+    series: [
+      { name: "Total", values: ranked.map((r) => r.v.toString()) },
+      { name: "Priced", values: categories.map(pricedAt) },
+    ],
+    seriesColumn: null,
+    versions: null,
+  };
 }

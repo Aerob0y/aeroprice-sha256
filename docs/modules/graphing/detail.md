@@ -55,3 +55,21 @@ How they are built:
 - "First-year dollars" means the first model year (`firstFY`), where the index is 1. The catalogue says "the first
   year shown"; the view shows every model year, so the two agree until a year range option (C25) exists.
 - Opex per passenger shows the chosen version only (no baseline), so the chart keeps three lines.
+
+### Capex (C12, C13; #49)
+
+- **What's being built** plots capex by the year it is spent (`input:capex` FY, from the Date column), not by the
+  commissioning year the catalogue mentions: Southlake's Date is the spend date, and the asset base view (C15) will
+  show commissioning. A commissioning-year switch can be added once `input:capex` carries a commissioning FY (a calc
+  change; converting dates to years is the calculation module's job).
+- The threshold is in $000 (default 5000 = $5m) and can be changed in the view. A project is also named when an
+  optional `Call out` column (Y / yes / true / 1 / x) flags it on any of its rows. Southlake's `capex.csv` has no
+  such column yet, so nothing is flagged there; the tests add one.
+- A project is keyed by Group and Project, so the same project name in two groups is two segments.
+- Segments are summed in `capexProjectsData` with exact decimals (regrouping sums, no model values).
+- A label is drawn when its segment is at least 14 px tall on a plot of the view's height, against the tallest
+  year's total (`labelFits`); names longer than the bar are cut with an ellipsis.
+- The legend lists groups only (one entry per group, standing for its first segment); the subtitle says
+  "hatched: smaller projects". Clicking a legend entry hides that one segment, not the whole group.
+- **Largest projects** sums over every year in the result; the priced part is `allocated:capex` on priced end
+  points. Southlake's Commercial projects (land purchase, hotel site) show no priced part, as expected.

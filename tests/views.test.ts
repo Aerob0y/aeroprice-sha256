@@ -10,10 +10,10 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { averagePriceSpec, BLOCKS, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
 import { cpiIndexNode } from "../src/calc/nodes/cpiIndex.js";
 import { opexShareNode } from "../src/calc/nodes/opexMeasures.js";
-import { withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
+import { textOn, withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
 import { southlakeState } from "./southlake.js";
 
 const engine = (() => {
@@ -219,5 +219,63 @@ describe("opex and CPI nodes", () => {
     const timegrid: Table = { name: "timegrid", columns: [], rows: [{ fy: "FY1" }, { fy: "FY2" }, { fy: "FY3" }, { fy: "FY4" }] };
     const rows = cpiIndexNode.run({ datasets: {}, settings: {}, nodes: { "input:parameters": parameters, timegrid } }).rows;
     expect(rows.map((r) => r["CPI index"])).toEqual(["1", "1.1", null, null]);
+  });
+});
+
+describe("capex views", () => {
+  const capex = () => result("input:capex");
+
+  it("draws projects of the threshold or more, or called out, on their own and the rest as each group's other (covers GRA-CAPEX-001)", () => {
+    const { data, minor } = capexProjectsData(capex(), "Base");
+    expect(data.series.map((s) => [s.group, s.name])).toEqual([
+      ["Airfield", "2.1.01 Runway reseal"], ["Airfield", "1.2.01 Apron extension"], ["Airfield", "Airfield other"],
+      ["Commercial", "Commercial other"], ["Corporate", "Corporate other"], ["Landside", "Landside other"],
+      ["Terminal", "1.1.01 Terminal expansion stage 1"], ["Terminal", "1.1.02 Terminal expansion stage 2"], ["Terminal", "Terminal other"],
+    ]);
+    expect(minor).toEqual(["Airfield other", "Commercial other", "Corporate other", "Landside other", "Terminal other"]);
+    // A lower threshold names more projects; a Call out flag names a small one.
+    expect(capexProjectsData(capex(), "Base", "2500").data.series.map((s) => s.name)).toContain("3.1.02 Hotel site servicing");
+    const flaggedTable: Table = {
+      ...capex(),
+      rows: capex().rows.map((r) => (r.Project === "2.2.01 Check-in kiosks" ? { ...r, "Call out": "Y" } : r)),
+    };
+    const named = capexProjectsData(flaggedTable, "Base").data.series.map((s) => s.name);
+    expect(named).toContain("2.2.01 Check-in kiosks");
+    expect(named).not.toContain("Terminal other");
+  });
+
+  it("adds each year's segments to that year's capex exactly, for this version and the baseline total (covers GRA-CAPEX-002)", () => {
+    for (const version of ["Base", "Board", "Washup"]) {
+      const { data } = capexProjectsData(capex(), version);
+      const total = capexTotalData(capex(), version);
+      expect(data.categories).toEqual(total.categories);
+      data.categories.forEach((fy, i) => {
+        const direct = sum(capex().rows.filter((r) => r.Version === version && r.FY === fy).map((r) => String(r.Amount)));
+        expect(sum(data.series.map((s) => s.values[i])).toString()).toBe(direct.toString());
+        expect(total.series[0]!.values[i]).toBe(direct.toString());
+      });
+    }
+  });
+
+  it("draws a segment's label only when it fits inside the segment (covers GRA-CAPEX-003)", () => {
+    expect(labelFits(1000, 20000, 300)).toBe(true); // 15 px
+    expect(labelFits(900, 20000, 300)).toBe(false); // 13.5 px
+    expect(labelFits(0, 20000, 300)).toBe(false);
+    expect(labelFits(10, 0, 300)).toBe(false);
+    expect(textOn("#257de0")).toBe("#ffffff");
+    expect(textOn("#f2a600")).toBe("#1f1f1e");
+  });
+
+  it("lists the twelve largest projects, largest first, with the part allocated to priced end points (covers GRA-CAPEX-004)", () => {
+    const priced = pricedEndPoints(result("prices"));
+    const data = largestProjectsData(capex(), result("allocated:capex"), "Base", priced);
+    expect(data.categories.slice(0, 3)).toEqual(["1.1.01 Terminal expansion stage 1", "1.1.02 Terminal expansion stage 2", "2.1.01 Runway reseal"]);
+    expect(data.categories.length).toBeLessThanOrEqual(12);
+    const totals = data.series[0]!.values.map(Number);
+    expect([...totals].sort((a, b) => b - a)).toEqual(totals);
+    expect(largestProjectsData(capex(), undefined, "Base", priced, 3).categories).toHaveLength(3);
+    const land = data.categories.indexOf("3.1.01 Land purchase");
+    const pricedLand = sum(result("allocated:capex").rows.filter((r) => r.Version === "Base" && r.Project === "3.1.01 Land purchase" && priced.includes(String(r["End point"]))).map((r) => String(r.Amount)));
+    expect(new Decimal(data.series[1]!.values[land]!).toString()).toBe(pricedLand.toString());
   });
 });

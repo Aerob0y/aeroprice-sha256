@@ -7,8 +7,8 @@ import type * as echarts from "echarts";
 import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
-import { aggregate, drillState, toCsv } from "../../graphing/aggregate.js";
-import { averagePriceSpec, buildingBlocksData, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
+import { aggregate, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
+import { averagePriceSpec, buildingBlocksData, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
 import { Chart, SERIES_COLOURS } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
@@ -34,7 +34,7 @@ export function withPeriodMarks(starts: { period: string; at: string }[]): Decor
               silent: true,
               symbol: "none",
               lineStyle: { type: "dotted", color: "#73726c", width: 1 },
-              label: { position: "insideEndTop", color: "#73726c", formatter: (p: { name?: string }) => p.name ?? "" },
+              label: { position: "end", color: "#73726c", formatter: (p: { name?: string }) => p.name ?? "" },
               data: marks.map((m) => ({ xAxis: m.at, name: m.period })),
             },
           }
@@ -351,7 +351,7 @@ function OpexShare({ results, pick }: { results: Results; pick: VersionPick }) {
 /** Two value axes: left for $ per passenger, right for $000. */
 const twoAxes: Decorate = (option) => {
   const left = option.yAxis as object;
-  return { ...option, yAxis: [{ ...left, name: "$ per passenger" }, { ...left, name: "$000", position: "right" }] } as Option;
+  return { ...option, yAxis: [{ ...left }, { ...left, position: "right" }] } as Option;
 };
 
 /** C11: opex per passenger, nominal and in first-year dollars, and priced opex in first-year dollars on the right. */
@@ -372,6 +372,130 @@ function OpexPerPassenger({ results, pick }: { results: Results; pick: VersionPi
       decorate={decorate}
       fold={false}
       note="Real values divide by the CPI index, 1 in the first model year (calculation nodes cpi_index and opex_per_passenger)."
+    />
+  );
+}
+
+// ---------------------------------------------------------------- Capex
+
+/** Dark text on light fills, white on dark ones. */
+export function textOn(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? "#1f1f1e" : "#ffffff";
+}
+
+const HATCH = { symbol: "rect", dashArrayX: [1, 0], dashArrayY: [2, 4], rotation: -0.785, color: "rgba(255,255,255,0.55)" };
+
+/**
+ * C12 drawing: wide bars, smaller projects hatched (ECharts decal), a major project's name inside its segment when it
+ * fits (GRA-CAPEX-003), and a legend of groups only.
+ */
+function capexDecorate(minor: string[], plotHeight: number): Decorate {
+  return (option, data) => {
+    const isMinor = new Set(minor);
+    const totals = data.categories.map((_, i) => data.series.reduce((t, s) => t + (s.group && s.values[i] ? Math.max(0, Number(s.values[i])) : 0), 0));
+    const tallest = Math.max(0, ...totals);
+    const firstOfGroup = new Map<string, string>();
+    for (const s of data.series) if (s.group && !firstOfGroup.has(s.group)) firstOfGroup.set(s.group, s.name);
+    const groupByName = new Map([...firstOfGroup].map(([g, n]) => [n, g]));
+    const series = seriesList(option).map((s) => {
+      const own = data.series.find((x) => x.name === s.name);
+      if (!own?.group) return s;
+      const colour = ((s.itemStyle as { color?: string } | undefined)?.color) ?? INK;
+      const style = { ...(s.itemStyle as object), ...(isMinor.has(own.name) ? { decal: HATCH } : {}) };
+      const values = s.data as (number | null)[];
+      return {
+        ...s,
+        barMaxWidth: 140,
+        barCategoryGap: "20%",
+        itemStyle: style,
+        data: isMinor.has(own.name)
+          ? values
+          : values.map((v) => (v !== null && labelFits(v, tallest, plotHeight) ? { value: v, label: { show: true, position: "inside", color: textOn(colour), overflow: "truncate", width: 120, formatter: () => own.name } } : v)),
+      };
+    });
+    const legend = { ...(option.legend as object), data: [...firstOfGroup.values(), ...data.series.filter((s) => !s.group).map((s) => s.name)], formatter: (n: string) => groupByName.get(n) ?? n };
+    return { ...option, series, legend } as Option;
+  };
+}
+
+/** C12: capex by year and project, major projects named, the rest of each group hatched; the baseline total dashed. */
+function CapexByProject({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results["input:capex"];
+  const [threshold, setThreshold] = useState(MAJOR_PROJECT);
+  const height = 460;
+  const plotHeight = height - 56 - 80;
+  const { data, error } = useBuilt(() => {
+    if (!table) return null;
+    const own = capexProjectsData(table, pick.version, /^\d+(\.\d+)?$/.test(threshold) ? threshold : MAJOR_PROJECT);
+    if (!pick.baseline) return { ...own.data, minor: own.minor };
+    const base = capexTotalData(table, pick.baseline);
+    const categories = [...new Set([...own.data.categories, ...base.categories])].sort(naturalSort);
+    const at = (d: ChartData, values: (string | null)[]) => categories.map((c) => (d.categories.includes(c) ? (values[d.categories.indexOf(c)] ?? null) : null));
+    return {
+      ...own.data,
+      categories,
+      series: [...own.data.series.map((s) => ({ ...s, values: at(own.data, s.values) })), { name: `Total (${pick.baseline})`, values: at(base, base.series[0]?.values ?? []) }],
+      minor: own.minor,
+    };
+  }, [table, pick, threshold]);
+  const minor = (data as { minor?: string[] } | null)?.minor ?? [];
+  const decorate = useMemo(
+    () => chain(capexDecorate(minor, plotHeight), withLines(pick.baseline ? [{ name: `Total (${pick.baseline})`, colour: INK, dashed: true }] : [])),
+    [minor.join("|"), plotHeight, pick.baseline], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return (
+    <ViewCard
+      title="What's being built"
+      controls={
+        <label>
+          Name projects from ($000)
+          <input type="number" min="0" step="500" value={threshold} onChange={(e) => setThreshold(e.target.value)} style={{ width: "7em" }} />
+        </label>
+      }
+      data={data}
+      error={error}
+      type="stacked"
+      unit={`$000 by year of spend · ${pick.version} · colours: project group · hatched: smaller projects${pick.baseline ? " · dashed: baseline total" : ""}`}
+      decorate={decorate}
+      fold={false}
+      height={height}
+      note={`Projects of $${Number(threshold || MAJOR_PROJECT) / 1000}m or more over the years shown, or marked in an optional "Call out" column of capex, are named. Only years with capex are shown.`}
+    />
+  );
+}
+
+/** Horizontal bars: categories down the side, largest at the top, long names cut with an ellipsis. */
+const horizontal: Decorate = (option) => {
+  const cat = option.xAxis as Record<string, unknown>;
+  const val = option.yAxis as Record<string, unknown>;
+  return {
+    ...option,
+    xAxis: { ...val },
+    yAxis: { ...cat, inverse: true, axisLabel: { width: 220, overflow: "truncate" } },
+    dataZoom: [],
+    grid: { ...(option.grid as object), bottom: 48 },
+  } as Option;
+};
+
+/** C13: the twelve largest projects, total and priced part. */
+function LargestProjects({ results, pick }: { results: Results; pick: VersionPick }) {
+  const capex = results["input:capex"];
+  const allocated = results["allocated:capex"];
+  const priced = useMemo(() => pricedEndPoints(results.prices), [results.prices]);
+  const { data, error } = useBuilt(() => (capex ? largestProjectsData(capex, allocated, pick.version, priced) : null), [capex, allocated, pick.version, priced]);
+  return (
+    <ViewCard
+      title="Largest projects"
+      data={data}
+      error={error}
+      type="bar"
+      unit={`$000 over all years · ${pick.version} · priced: allocated to end points a charge recovers`}
+      decorate={horizontal}
+      fold={false}
+      x="Project"
+      height={460}
     />
   );
 }
@@ -406,6 +530,9 @@ export function ViewsTab({ results }: { results: Results }) {
       <OpexByDivision results={results} pick={pick} />
       <OpexShare results={results} pick={pick} />
       <OpexPerPassenger results={results} pick={pick} />
+      <h2>Capex</h2>
+      <CapexByProject results={results} pick={pick} />
+      <LargestProjects results={results} pick={pick} />
     </div>
   );
 }
