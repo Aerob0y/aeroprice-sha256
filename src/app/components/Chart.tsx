@@ -7,6 +7,7 @@
 import * as echarts from "echarts";
 import { useEffect, useRef } from "react";
 import type { ChartData } from "../../contracts/chart.js";
+import { totals } from "../../graphing/totals.js";
 import { axisScale, type AxisScale } from "../../graphing/units.js";
 
 /** Categorical colours in fixed order (validated palette, light mode). A 9th series folds into "Other". */
@@ -185,7 +186,7 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
           scale.factor === 1 && Math.abs(v) >= 1e6 ? v.toLocaleString("en-NZ", { notation: "compact" }) : scaled(v, scale),
       },
     },
-    series: data.series.map((s, i) => {
+    series: [...data.series.map((s, i) => {
       const { colour, secondary, baseline: isBaseline, dash, stack } = styles[i]!;
       const values = s.values.map((v) => (v === null ? null : Number(v)));
       if (isBaseline) {
@@ -220,8 +221,32 @@ export function chartOption(data: ChartData, type: ChartType, title: string, uni
         emphasis: { focus: "series" },
         cursor: pickable ? "pointer" : "default",
       };
-    }),
+    }), ...(type === "stacked" ? totalLabels(data, styles, scale) : [])],
   };
+}
+
+/**
+ * A total over each stacked bar (small, grey): an empty bar on top of each stack whose label is the stack's exact
+ * total. Each version keeps its own stack and total; a baseline line has none.
+ */
+function totalLabels(data: ChartData, styles: ReturnType<typeof seriesStyles>, scale: AxisScale) {
+  const bars = data.series.filter((_, i) => !styles[i]!.baseline);
+  return totals({ ...data, series: bars }).byCategory.map(({ version, values }) => ({
+    name: `Total${version === null ? "" : ` (${version})`}`,
+    type: "bar",
+    stack: `total:${version ?? ""}`,
+    data: values.map(() => 0),
+    silent: true,
+    tooltip: { show: false },
+    itemStyle: { color: "transparent" },
+    label: {
+      show: true,
+      position: "top",
+      color: "#73726c",
+      fontSize: 10,
+      formatter: (p: { dataIndex: number }) => (values[p.dataIndex] === null ? "" : scaled(Number(values[p.dataIndex]), scale)),
+    },
+  }));
 }
 
 export function Chart(props: {

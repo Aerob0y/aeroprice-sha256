@@ -50,6 +50,8 @@ table { border-collapse: collapse; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { font-weight: 600; color: var(--ink-2); background: var(--bg); position: sticky; top: 0; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.total td, td.total { font-weight: 600; }
+table caption { text-align: left; color: var(--muted, #73726c); padding: 4px 8px; caption-side: top; }
 .table-wrap { overflow: auto; max-height: 480px; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
 .grid input { border: none; padding: 2px 4px; width: 100%; min-width: 80px; background: transparent; }
 .grid input:focus { outline: 2px solid var(--accent); background: #fff; }

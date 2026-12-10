@@ -6,6 +6,7 @@
 import Decimal from "decimal.js";
 import type { ChartData, ChartSpec } from "../contracts/chart.js";
 import type { Table } from "../contracts/table.js";
+import { totals } from "./totals.js";
 import { displayKey, rowUnit, unitWords } from "./units.js";
 
 export const BLANK = "(blank)";
@@ -130,12 +131,13 @@ function chartUnit(table: Table, spec: ChartSpec, rows: Table["rows"], seriesCol
 
 /**
  * Chart data as CSV text: one row per category, one column per series (one per version when several are shown).
- * The first header cell names the unit, when known.
+ * The first header cell names the unit, when known; a last "Total" row adds up each series across the categories.
  */
 export function toCsv(data: ChartData, xName: string): string {
   const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const words = unitWords(data.unit);
   const lines = [[words ? `${xName} (values in ${words})` : xName, ...data.series.map((s) => s.name)].map(esc).join(",")];
   data.categories.forEach((c, i) => lines.push([c, ...data.series.map((s) => s.values[i] ?? "")].map(esc).join(",")));
+  if (data.series.length) lines.push(["Total", ...totals(data).bySeries.map((v) => v ?? "")].map(esc).join(","));
   return lines.join("\n") + "\n";
 }

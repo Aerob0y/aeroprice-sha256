@@ -29,3 +29,13 @@ Choices made where an issue left room for more than one reading. Each is listed 
   the largest tick. NZD is shown as "$" ($m, $k, $); other currencies keep their code.
 - **Numbers table and CSV** keep the exact stored values, so they name the stored unit in words ("NZD thousands"; a
   rate as a fraction): a caption over the table, and the first CSV header cell ("FY (values in NZD thousands)").
+
+## Totals (#8)
+
+- **Stack labels are in the axis unit** ($m or $k, as the axis), so a label reads with the axis; the numbers table keeps
+  the exact stored values (NZD thousands). The label is the exact Decimal total, scaled for display only.
+- **Versions are never added:** with several versions shown, each version's stack has its own label and the numbers
+  table has one Total row per version. A baseline line gets no label.
+- **CSV** ends with one Total row (each series across the categories), as the issue asks; the totals across series
+  per category stay in the numbers table only, so the CSV columns remain one per series.
+- Totals are shown for stacked bars only, not stacked area or lines.

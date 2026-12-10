@@ -82,7 +82,7 @@ describe("chart data", () => {
 
   it("exports chart data as CSV (covers GRA-003)", () => {
     const csv = toCsv({ categories: ["FY1", "FY2"], series: [{ name: "A, B", values: ["1", null] }], seriesColumn: "x" }, "FY");
-    expect(csv).toBe('FY,"A, B"\nFY1,1\nFY2,\n');
+    expect(csv).toBe('FY,"A, B"\nFY1,1\nFY2,\nTotal,1\n');
   });
 });
 

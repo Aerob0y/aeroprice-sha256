@@ -7,10 +7,12 @@ import { useMemo, useState } from "react";
 import type { ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, BLANK, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
+import { totals } from "../../graphing/totals.js";
 import { unitWords } from "../../graphing/units.js";
 import { Chart } from "./Chart.js";
 
-const fmt = (v: string | null) => (v === null ? "" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
+/** A number with thousands separators; an empty cell shows "–" so missing never looks like zero. */
+const fmt = (v: string | null) => (v === null ? "–" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
 
 export function defaultSpec(table: Table, node: string, title: string): ChartSpec {
   const facts = table.columns.filter((c) => c.role === "fact");
@@ -75,6 +77,7 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
     }
   }, [table, spec]);
 
+  const tableTotals = useMemo(() => (data ? totals(data) : null), [data]);
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
   const splitValue = spec.drill ? `h:${spec.drill.hierarchy}` : spec.series ? `d:${spec.series}` : "";
   const versions = distinct(table, "Version");
@@ -188,18 +191,31 @@ export function Explorer(props: { table: Table; spec: ChartSpec; onChange: (s: C
                 <th>{data.seriesColumn ?? ""}</th>
                 {data.versions && <th>Version</th>}
                 {data.categories.map((c) => <th key={c}>{c}</th>)}
+                <th>Total</th>
               </tr>
             </thead>
             <tbody>
               {/* Several versions: one row per series and version, never added together. */}
-              {data.series.map((s) => (
+              {data.series.map((s, r) => (
                 <tr key={s.name}>
                   <td>{s.group ?? s.name}</td>
                   {data.versions && <td>{s.version}</td>}
                   {s.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
+                  <td className="num total">{fmt(tableTotals?.bySeries[r] ?? null)}</td>
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              {/* One Total row per version: versions are never added together. */}
+              {tableTotals?.byCategory.map((t) => (
+                <tr key={t.version ?? ""} className="total">
+                  <td>Total</td>
+                  {data.versions && <td>{t.version}</td>}
+                  {t.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
+                  <td className="num">{fmt(t.total)}</td>
+                </tr>
+              ))}
+            </tfoot>
           </table>
         </div>
       )}

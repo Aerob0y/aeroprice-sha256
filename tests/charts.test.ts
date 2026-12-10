@@ -4,6 +4,7 @@ import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate, toCsv } from "../src/graphing/aggregate.js";
 import { axisScale, unitWords } from "../src/graphing/units.js";
+import { sum, totals } from "../src/graphing/totals.js";
 import { defaultSpec } from "../src/app/components/Explorer.js";
 import type { ChartData, ChartSpec } from "../src/contracts/chart.js";
 import { chartOption, chartScale, FIXED_COLOURS, foldOther, OTHER_COLOUR, seriesStyles } from "../src/app/components/Chart.js";
@@ -23,6 +24,10 @@ const capex = (over: Partial<ChartSpec> = {}): ChartSpec => ({
   id: "c", title: "Capex", node: inputNodeId("capex"), measure: "Amount", x: "FY", series: "Group",
   filters: { Version: ["Base"] }, drill: null, type: "stacked", ...over,
 });
+
+/** The drawn series of a chart option, loosely typed for checks. */
+type Drawn = { name: string; data: unknown[]; stack?: string; lineStyle: { type: unknown; width: number }; itemStyle: { color: string } };
+const seriesOf = (o: ReturnType<typeof chartOption>) => o.series as unknown as Drawn[];
 
 /** The colour each named series is drawn in. */
 function colours(data: ChartData, type: ChartSpec["type"] = "stacked") {
@@ -69,8 +74,8 @@ describe("chart house rules", () => {
     const terminal = data.series.findIndex((s) => s.group === "Terminal" && s.version === "Board");
     const terminalBase = data.series.findIndex((s) => s.group === "Terminal" && s.version === "Base");
     expect(styles[terminalBase]!.colour).toBe(styles[terminal]!.colour);
-    expect(option.series[terminalBase]!.lineStyle.type).not.toBe("solid");
-    expect(option.series[terminalBase]!.lineStyle.width).toBeLessThan(option.series[terminal]!.lineStyle.width);
+    expect(seriesOf(option)[terminalBase]!.lineStyle.type).not.toBe("solid");
+    expect(seriesOf(option)[terminalBase]!.lineStyle.width).toBeLessThan(seriesOf(option)[terminal]!.lineStyle.width);
     const legend = (option.legend as { data: string[] }).data;
     expect(legend).toContain("Terminal (Board)");
     expect(legend).not.toContain("Terminal (Base)");
@@ -135,5 +140,33 @@ describe("units", () => {
     expect(unitWords(data.unit)).toBe("NZD thousands");
     expect(toCsv(data, "FY").split("\n")[0]).toMatch(/^FY \(values in NZD thousands\),Airfield/);
     expect(unitWords("rate")).toContain("%");
+  });
+});
+
+describe("totals", () => {
+  it("labels each stack with its exact total and adds Total rows and columns (covers GRA-012)", () => {
+    const data = aggregate(capexTable, capex());
+    const option = chartOption(data, "stacked", "Capex", undefined, false);
+    const label = option.series.find((s) => s.name === "Total")! as unknown as { data: number[]; stack: string; label: { formatter: (p: { dataIndex: number }) => string; color: string } };
+    const fy = data.categories.indexOf("FY2028");
+    const segments = data.series.map((s) => Number(s.values[fy] ?? 0));
+    const scale = chartScale(data, "stacked", data.unit);
+    expect(label.label.formatter({ dataIndex: fy })).toBe((segments.reduce((a, b) => a + b, 0) * scale.factor).toLocaleString("en-NZ", { maximumFractionDigits: scale.decimals }));
+    expect(label.data.every((v) => v === 0)).toBe(true);
+    expect(label.stack).toBe(option.series[0]!.stack);
+    expect((option.legend as { data: string[] }).data).not.toContain("Total");
+    expect(chartOption(data, "line", "Capex", undefined, false).series.some((s) => s.name === "Total")).toBe(false);
+    // Exact totals: per series across FYs, per FY across series, kept apart for each version.
+    const t = totals(data);
+    expect(t.byCategory).toHaveLength(1);
+    expect(t.byCategory[0]!.values[fy]).toBe(sum(data.series.map((s) => s.values[fy])));
+    expect(t.bySeries[0]).toBe(sum(data.series[0]!.values));
+    expect(sum([null, undefined])).toBeNull();
+    const two = aggregate(capexTable, capex({ filters: { Version: ["Base", "Board"] } }));
+    expect(totals(two).byCategory.map((x) => x.version)).toEqual(["Base", "Board"]);
+    expect(chartOption(two, "stacked", "Capex", undefined, false).series.filter((s) => s.name.startsWith("Total"))).toHaveLength(2);
+    // CSV: a last Total row with each series' total.
+    const csv = toCsv(data, "FY").trim().split("\n");
+    expect(csv.at(-1)).toBe(["Total", ...t.bySeries.map((v) => v ?? "")].join(","));
   });
 });
