@@ -47,33 +47,55 @@ export function drillState(table: Table, spec: ChartSpec): { seriesColumn: strin
   return { seriesColumn: h.levels[depth]!, drillFilters, levels: h.levels, atBottom: depth === h.levels.length - 1 };
 }
 
+export const VERSION = "Version";
+
+/**
+ * Versions are compared, never added up: when the rows left after filters hold more than one version, and
+ * neither x nor the series column is the version, every series is split by version.
+ */
 export function aggregate(table: Table, spec: ChartSpec): ChartData {
   const measure = table.columns.find((c) => c.name === spec.measure);
   if (!measure || measure.role !== "fact") throw new Error(`Chart "${spec.title}": "${spec.measure}" is not a fact column`);
   const { seriesColumn, drillFilters, levels } = drillState(table, spec);
+  const kept = table.rows.filter(
+    (row) =>
+      !Object.entries(spec.filters).some(([col, keep]) => !keep.includes(label(row, col, null))) &&
+      !Object.entries(drillFilters).some(([col, m]) => label(row, col, levels) !== m) &&
+      row[spec.measure] !== null &&
+      row[spec.measure] !== undefined,
+  );
+  const hasVersion = table.columns.some((c) => c.name === VERSION) && spec.x !== VERSION && seriesColumn !== VERSION;
+  const versionList = hasVersion ? [...new Set(kept.map((r) => label(r, VERSION, null)))].sort(naturalSort) : [];
+  const byVersion = versionList.length > 1;
+
   const sums = new Map<string, Map<string, Decimal>>();
+  const keys = new Map<string, { group: string; version: string | null }>();
   const cats = new Set<string>();
-  for (const row of table.rows) {
-    if (Object.entries(spec.filters).some(([col, keep]) => !keep.includes(label(row, col, null)))) continue;
-    if (Object.entries(drillFilters).some(([col, m]) => label(row, col, levels) !== m)) continue;
-    const v = row[spec.measure];
-    if (v === null || v === undefined) continue;
+  for (const row of kept) {
     const x = label(row, spec.x, null);
-    const s = seriesColumn ? label(row, seriesColumn, levels) : spec.measure;
+    const group = seriesColumn ? label(row, seriesColumn, levels) : spec.measure;
+    const version = byVersion ? label(row, VERSION, null) : null;
+    const key = JSON.stringify([group, version]);
+    keys.set(key, { group, version });
     cats.add(x);
-    const bySeries = sums.get(s) ?? new Map<string, Decimal>();
-    bySeries.set(x, (bySeries.get(x) ?? new Decimal(0)).plus(new Decimal(v)));
-    sums.set(s, bySeries);
+    const bySeries = sums.get(key) ?? new Map<string, Decimal>();
+    bySeries.set(x, (bySeries.get(x) ?? new Decimal(0)).plus(new Decimal(row[spec.measure]!)));
+    sums.set(key, bySeries);
   }
   const categories = [...cats].sort(naturalSort);
-  const series = [...sums.keys()].sort(naturalSort).map((name) => ({
-    name,
-    values: categories.map((c) => sums.get(name)!.get(c)?.toString() ?? null),
-  }));
-  return { categories, series, seriesColumn };
+  const series = [...keys.entries()]
+    .sort(([, a], [, b]) => naturalSort(a.group, b.group) || naturalSort(a.version ?? "", b.version ?? ""))
+    .map(([key, { group, version }]) => ({
+      name: version === null ? group : seriesColumn ? `${group} (${version})` : version,
+      values: categories.map((c) => sums.get(key)!.get(c)?.toString() ?? null),
+      ...(version === null ? {} : { group, version }),
+    }));
+  const chosen = spec.filters[VERSION]?.find((v) => versionList.includes(v));
+  const primary = chosen ?? (versionList.includes("Base") ? "Base" : versionList[0]!);
+  return { categories, series, seriesColumn, versions: byVersion ? { list: versionList, primary } : null };
 }
 
-/** Chart data as CSV text: one row per category, one column per series. */
+/** Chart data as CSV text: one row per category, one column per series (one per version when several are shown). */
 export function toCsv(data: ChartData, xName: string): string {
   const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const lines = [[xName, ...data.series.map((s) => s.name)].map(esc).join(",")];
