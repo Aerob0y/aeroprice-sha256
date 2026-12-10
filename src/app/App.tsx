@@ -4,8 +4,8 @@
  */
 import { useMemo, useState } from "react";
 import type { ChartSpec } from "../contracts/chart.js";
-import { AppState, applyEdit, emptyState, toModelState, type Edit } from "../state/app.js";
-import { openAero, saveAero } from "../storage/aero.js";
+import { AppState, applyEdit, emptyState, openAppState, toModelState, type Edit } from "../state/app.js";
+import { saveAero } from "../storage/aero.js";
 import { DataTab } from "./components/DataTab.js";
 import { defaultSpec, Explorer } from "./components/Explorer.js";
 import { southlakeAppState, southlakeCsvUrls, templateXlsxUrl } from "./southlake.js";
@@ -22,6 +22,7 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [specs, setSpecs] = useState<Record<string, ChartSpec>>({});
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const { model, status } = useMemo(() => toModelState(state), [state]);
@@ -37,6 +38,7 @@ export function App() {
   };
   const replace = (s: AppState) => {
     setHistory([s]);
+    setNotice(null);
     setSpecs({});
     setSelected(null);
   };
@@ -65,10 +67,11 @@ export function App() {
         <TabButton tab="audit" cur={tab} set={setTab}>Audit</TabButton>
       </nav>
       {error && <div className="issue error banner" onClick={() => setError(null)}>{error}</div>}
+      {notice && <div className="issue warning banner" onClick={() => setNotice(null)}>{notice}</div>}
       {result?.error && <div className="issue error banner">Engine: {result.error}</div>}
       {result && Object.entries(result.report.errors).map(([n, m]) => <div key={n} className="issue error banner">{nodeTitle(n)}: {m}</div>)}
       <main>
-        {tab === "start" && <StartTab onLoad={(s) => { replace(s); setTab("data"); }} setError={setError} />}
+        {tab === "start" && <StartTab onLoad={(s, note) => { replace(s); setNotice(note ?? null); setTab("data"); }} setError={setError} />}
         {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
         {tab.startsWith("ds:") && (() => {
           const node = tab.slice(3);
@@ -118,7 +121,7 @@ function TabButton(props: { tab: Tab; cur: Tab; set: (t: Tab) => void; children:
   return <button className={props.tab === props.cur ? "tab active" : "tab"} onClick={() => props.set(props.tab)}>{props.children}</button>;
 }
 
-function StartTab(props: { onLoad: (s: AppState) => void; setError: (e: string | null) => void }) {
+function StartTab(props: { onLoad: (s: AppState, notice?: string) => void; setError: (e: string | null) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
   const [opening, setOpening] = useState(false);
@@ -126,8 +129,11 @@ function StartTab(props: { onLoad: (s: AppState) => void; setError: (e: string |
     if (!file) return;
     setOpening(true);
     try {
-      const { state } = await openAero(await file.text(), password);
-      props.onLoad(AppState.parse(state));
+      const { state, added } = await openAppState(await file.text(), password, new Date().toISOString());
+      const note = added.length
+        ? `This file was saved by an older version, so these settings were added with their defaults (see the Settings tab and the Audit log): ${added.map((a) => `${a.key} = ${String(a.value)}`).join(", ")}`
+        : undefined;
+      props.onLoad(state, note);
       props.setError(null);
     } catch (e) {
       props.setError(e instanceof Error ? e.message : String(e));
