@@ -10,7 +10,8 @@ flowchart LR
   S --> H[Undo history]
 ```
 
-Tabs: Start (dummy airport, open a saved file, templates), Data (upload, columns, hierarchies, issues, cell edits),
+Tabs: Start (dummy airport, open a saved file, templates), Data (upload, columns, hierarchies, issues, cell edits), Key
+charts (ready-made views from the chart catalogue, see `../graphing/detail.md`),
 one tab per dataset (explore and chart), Saved charts, Settings, Audit (last calculation, edit log).
 
 The engine runs in a background thread. Each edit sends the model to it; an answer to an older edit is ignored.

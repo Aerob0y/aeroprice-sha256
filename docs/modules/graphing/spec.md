@@ -5,3 +5,9 @@
 - **GRA-003** Chart data SHALL export as CSV with one row per category and one column per series. Test: `tests/app.test.ts`.
 - **GRA-004** When the rows left after filters hold more than one version, and neither the x axis nor the series column is Version, chart data SHALL give one series per series value and version, each equal to that version's own sum, and SHALL never add values of different versions together; the numbers table and CSV export SHALL show the same separate series. Test: `tests/app.test.ts`.
 - **GRA-005** With several versions shown, the chart SHALL draw every version of a series in that series' colour, the chosen version (the first selected, else Base) solid and the others dashed (lines) or faded (bars), each version in its own stack, and SHALL fold series beyond the eighth into "Other" separately for each version. Test: `tests/app.test.ts`.
+
+## Key charts (catalogue views)
+
+- **GRA-PRICE-001** The "Price per unit" view SHALL show one line per charge of the chosen basis of `prices.Price` by FY for the chosen version, and, when a baseline is chosen, the same charges in the baseline version as their own series drawn dashed (GRA-005). Test: `tests/views.test.ts`.
+- **GRA-PRICE-002** Price views SHALL mark the first year of each pricing period with a labelled vertical line, drawn once per chart. Test: `tests/views.test.ts`.
+- **GRA-PRICE-003** The "Average price per passenger" view SHALL chart `average_price` (CALC-AVG-001) by FY, one line per version shown, with data labels on the first year of each pricing period for the chosen version only. Test: `tests/views.test.ts`.

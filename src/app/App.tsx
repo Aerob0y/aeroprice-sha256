@@ -8,12 +8,13 @@ import { AppState, applyEdit, emptyState, openAppState, toModelState, type Edit 
 import { saveAero } from "../storage/aero.js";
 import { DataTab } from "./components/DataTab.js";
 import { defaultSpec, Explorer } from "./components/Explorer.js";
+import { ViewsTab } from "./components/Views.js";
 import { southlakeAppState, southlakeCsvUrls, templateXlsxUrl } from "./southlake.js";
 import { useEngine } from "./useEngine.js";
 
 export const ENGINE_VERSION = "0.3.0";
 
-type Tab = "start" | "data" | `ds:${string}` | "charts" | "settings" | "audit";
+type Tab = "start" | "data" | "views" | `ds:${string}` | "charts" | "settings" | "audit";
 
 export function App() {
   const [history, setHistory] = useState<AppState[]>([southlakeAppState()]);
@@ -61,6 +62,7 @@ export function App() {
       <nav className="tabs">
         <TabButton tab="start" cur={tab} set={setTab}>Start</TabButton>
         <TabButton tab="data" cur={tab} set={setTab}>Data</TabButton>
+        <TabButton tab="views" cur={tab} set={setTab}>Key charts</TabButton>
         {resultTabs.map((n) => <TabButton key={n} tab={`ds:${n}`} cur={tab} set={setTab}>{nodeTitle(n)}</TabButton>)}
         <TabButton tab="charts" cur={tab} set={setTab}>Saved charts ({state.charts.length})</TabButton>
         <TabButton tab="settings" cur={tab} set={setTab}>Settings</TabButton>
@@ -73,6 +75,7 @@ export function App() {
       <main>
         {tab === "start" && <StartTab onLoad={(s, note) => { replace(s); setNotice(note ?? null); setTab("data"); }} setError={setError} />}
         {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
+        {tab === "views" && <ViewsTab results={result?.results ?? {}} />}
         {tab.startsWith("ds:") && (() => {
           const node = tab.slice(3);
           const table = result?.results[node];
@@ -103,7 +106,7 @@ export function App() {
 }
 
 const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices"];
+const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices", "average_price"];
 function flowRank(node: string): number {
   if (node.startsWith("input:")) return -1;
   const i = FLOW.indexOf(node);

@@ -1,0 +1,235 @@
+/**
+ * Key charts: the named views from the chart catalogue, each a ready-made chart on the engine's results with its
+ * own small set of controls. One version picker and one baseline picker at the top apply to every view. Each view
+ * keeps Export CSV and Show numbers, so its sums can be checked.
+ */
+import type * as echarts from "echarts";
+import { useMemo, useState, type ReactNode } from "react";
+import type { ChartData, ChartSpec } from "../../contracts/chart.js";
+import type { Table } from "../../contracts/table.js";
+import { aggregate, toCsv } from "../../graphing/aggregate.js";
+import { averagePriceSpec, distinctValues, periodStarts, pricePathSpec, type VersionPick } from "../../graphing/views.js";
+import { Chart } from "./Chart.js";
+
+type Results = Readonly<Record<string, Table>>;
+type Option = echarts.EChartsOption;
+type Decorate = (option: Option, data: ChartData) => Option;
+
+const fmt = (v: string | null) => (v === null ? "" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
+const seriesList = (o: Option) => (Array.isArray(o.series) ? o.series : o.series ? [o.series] : []) as Record<string, unknown>[];
+
+/**
+ * Period boundaries (GRA-PRICE-002): a dotted vertical line at the first year of each pricing period, labelled with the
+ * period's name, on the first series so it is drawn once.
+ */
+export function withPeriodMarks(starts: { period: string; at: string }[]): Decorate {
+  return (option, data) => {
+    const marks = starts.filter((s) => data.categories.includes(s.at));
+    if (!marks.length) return option;
+    const series = seriesList(option).map((s, i) =>
+      i === 0
+        ? {
+            ...s,
+            markLine: {
+              silent: true,
+              symbol: "none",
+              lineStyle: { type: "dotted", color: "#73726c", width: 1 },
+              label: { position: "insideEndTop", color: "#73726c", formatter: (p: { name?: string }) => p.name ?? "" },
+              data: marks.map((m) => ({ xAxis: m.at, name: m.period })),
+            },
+          }
+        : s,
+    );
+    return { ...option, series } as Option;
+  };
+}
+
+/** Data labels on the first year of each period, for the chosen (solid) series only. */
+export function withPeriodLabels(starts: { period: string; at: string }[], money: (v: number) => string): Decorate {
+  const marks = withPeriodMarks(starts);
+  return (option, data) => {
+    const at = new Set(starts.map((s) => s.at));
+    const primary = data.versions?.primary;
+    const series = seriesList(marks(option, data)).map((s, i) => {
+      const own = data.series[i];
+      if (!own || (own.version !== undefined && own.version !== primary)) return s;
+      const values = s.data as (number | null)[];
+      return {
+        ...s,
+        data: values.map((v, j) => (v !== null && at.has(data.categories[j]!) ? { value: v, label: { show: true, position: "top", formatter: () => money(v) } } : v)),
+      };
+    });
+    return { ...option, series } as Option;
+  };
+}
+
+const dollars = (v: number) => `$${v.toFixed(2)}`;
+
+function download(name: string, body: string) {
+  const url = URL.createObjectURL(new Blob([body], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** One view: title, its controls, the chart, and the numbers behind it. */
+function ViewCard(props: {
+  title: string;
+  note?: string;
+  controls?: ReactNode;
+  data: ChartData | null;
+  error?: string | null;
+  type: ChartSpec["type"];
+  unit?: string | undefined;
+  x?: string;
+  decorate?: Decorate | undefined;
+  fold?: boolean;
+  onPick?: ((series: string) => void) | undefined;
+  height?: number;
+}) {
+  const [numbers, setNumbers] = useState(false);
+  const { data } = props;
+  return (
+    <section className="panel view">
+      {props.controls && <div className="controls">{props.controls}</div>}
+      {props.error && <div className="issue error">{props.error}</div>}
+      {!data && !props.error && <p className="hint">No results for this view yet.</p>}
+      {data && (
+        <Chart data={data} type={props.type} title={props.title} unit={props.unit} decorate={props.decorate} fold={props.fold ?? true} onPick={props.onPick} height={props.height ?? 380} />
+      )}
+      {props.note && <p className="hint">{props.note}</p>}
+      {data && (
+        <div className="actions">
+          <button onClick={() => download(`${props.title}.csv`, toCsv(data, props.x ?? "FY"))}>Export CSV</button>
+          <button onClick={() => setNumbers(!numbers)}>{numbers ? "Hide numbers" : "Show numbers"}</button>
+        </div>
+      )}
+      {numbers && data && <Numbers data={data} />}
+    </section>
+  );
+}
+
+function Numbers({ data }: { data: ChartData }) {
+  return (
+    <div className="table-wrap">
+      <table className="numbers">
+        <thead>
+          <tr>
+            <th>{data.seriesColumn ?? ""}</th>
+            {data.versions && <th>Version</th>}
+            {data.categories.map((c) => <th key={c}>{c}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {data.series.map((s) => (
+            <tr key={s.name}>
+              <td>{s.group ?? s.name}</td>
+              {data.versions && <td>{s.version}</td>}
+              {s.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Pick(props: { label: string; value: string; options: string[]; onChange: (v: string) => void; none?: string }) {
+  return (
+    <label>
+      {props.label}
+      <select value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+        {props.none !== undefined && <option value="">{props.none}</option>}
+        {props.options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Aggregate safely: a view with a missing node or column shows a message instead of breaking the page. */
+function useAggregate(table: Table | undefined, spec: ChartSpec): { data: ChartData | null; error: string | null } {
+  return useMemo(() => {
+    if (!table) return { data: null, error: null };
+    try {
+      return { data: aggregate(table, spec), error: null };
+    } catch (e) {
+      return { data: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [table, spec]);
+}
+
+const unitOf = (table: Table | undefined, measure: string) => table?.columns.find((c) => c.name === measure)?.unit;
+
+// ---------------------------------------------------------------- Prices
+
+/** C01: price per unit over time, one line per charge, period starts marked. */
+function PricePath({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results.prices;
+  const bases = table ? distinctValues(table, "Basis") : [];
+  const [basis, setBasis] = useState("Passengers");
+  const chosen = bases.includes(basis) ? basis : (bases[0] ?? basis);
+  const spec = useMemo(() => pricePathSpec(pick, chosen), [pick, chosen]);
+  const { data, error } = useAggregate(table, spec);
+  const decorate = useMemo(() => (table ? withPeriodMarks(periodStarts(table)) : undefined), [table]);
+  return (
+    <ViewCard
+      title="Price per unit"
+      controls={<Pick label="Charged per" value={chosen} options={bases} onChange={setBasis} />}
+      data={data}
+      error={error}
+      type="line"
+      unit={`$ per ${chosen === "Passengers" ? "passenger" : chosen === "MCTOW" ? "tonne MCTOW" : chosen === "Movements" ? "movement" : chosen}`}
+      decorate={decorate}
+      note="Dotted lines mark the first year of each pricing period. One basis at a time, so units never mix."
+    />
+  );
+}
+
+/** C02: average price per passenger, from the average_price node. */
+function AveragePrice({ results, pick }: { results: Results; pick: VersionPick }) {
+  const table = results.average_price;
+  const spec = useMemo(() => averagePriceSpec(pick), [pick]);
+  const { data, error } = useAggregate(table, spec);
+  const decorate = useMemo(() => (table ? withPeriodLabels(periodStarts(table), dollars) : undefined), [table]);
+  return (
+    <ViewCard
+      title="Average price per passenger"
+      data={data}
+      error={error}
+      type="line"
+      unit="$ per passenger · passenger charges weighted by their passengers"
+      decorate={decorate}
+      note="Revenue of all passenger charges over their passengers, by year (calculation node average_price)."
+    />
+  );
+}
+
+// ---------------------------------------------------------------- The tab
+
+export function ViewsTab({ results }: { results: Results }) {
+  const versions = useMemo(() => {
+    const t = results.prices ?? results.building_blocks ?? results["input:opex"];
+    return t ? distinctValues(t, "Version") : [];
+  }, [results]);
+  const [version, setVersion] = useState("Base");
+  const [baseline, setBaseline] = useState("");
+  const v = versions.includes(version) ? version : (versions[0] ?? version);
+  const pick = useMemo<VersionPick>(() => ({ version: v, baseline: baseline && baseline !== v ? baseline : null }), [v, baseline]);
+
+  return (
+    <div className="views">
+      <section className="panel">
+        <div className="controls">
+          <Pick label="Version" value={v} options={versions} onChange={setVersion} />
+          <Pick label="Compare with (baseline)" value={baseline} options={versions.filter((x) => x !== v)} onChange={setBaseline} none="No baseline" />
+        </div>
+        <p className="hint">The chosen version is solid; the baseline is dashed (lines) or faded (bars). Versions are compared, never added.</p>
+      </section>
+      <h2>Prices</h2>
+      <PricePath results={results} pick={pick} />
+      <AveragePrice results={results} pick={pick} />
+    </div>
+  );
+}

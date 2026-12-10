@@ -63,6 +63,10 @@ export function Chart(props: {
   unit?: string | undefined;
   onPick?: ((series: string) => void) | undefined;
   height?: number;
+  /** Fold series beyond the eighth into "Other" (default true). Views that colour their own series turn it off. */
+  fold?: boolean;
+  /** Last step before drawing: a view adds its own marks (period lines, overlay lines, hatching) to the option. */
+  decorate?: ((option: echarts.EChartsOption, data: ChartData) => echarts.EChartsOption) | undefined;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
@@ -89,13 +93,13 @@ export function Chart(props: {
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
-    const data = foldOther(props.data);
+    const data = props.fold === false ? props.data : foldOther(props.data);
     shown.current = data;
     const styles = seriesStyles(data, props.type);
     const single = data.series.length === 1;
     const stacked = props.type === "stacked" || props.type === "area";
     const isLine = props.type === "line" || props.type === "area";
-    c.setOption(
+    const option: echarts.EChartsOption =
       {
         textStyle: { fontFamily: "Arial, Helvetica, sans-serif", color: "#3d3d3a" },
         color: SERIES_COLOURS,
@@ -145,10 +149,9 @@ export function Chart(props: {
             cursor: pick.current ? "pointer" : "default",
           };
         }),
-      },
-      { notMerge: true },
-    );
-  }, [props.data, props.type, props.title, props.unit]);
+      } as echarts.EChartsOption;
+    c.setOption(props.decorate ? props.decorate(option, data) : option, { notMerge: true });
+  }, [props.data, props.type, props.title, props.unit, props.fold, props.decorate]);
 
   return <div ref={el} className="chart" style={{ height: props.height ?? 420 }} />;
 }
