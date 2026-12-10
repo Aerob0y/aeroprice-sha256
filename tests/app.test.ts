@@ -40,7 +40,7 @@ describe("input nodes", () => {
     const { engine } = run();
     const wacc = engine.result(inputNodeId("parameters")).rows.filter((r) => r.Parameter === "WACC");
     expect(wacc.map((r) => [r.Version, r.FY, r.Value])).toEqual([
-      ["Base", ALL_YEARS, "0.0742"], ["Board", ALL_YEARS, "0.0715"], ["High pax", ALL_YEARS, "0.0742"], ["Washup", ALL_YEARS, "0.0715"],
+      ["Base", ALL_YEARS, "0.0742"], ["Board", ALL_YEARS, "0.0715"], ["High pax", ALL_YEARS, "0.0742"], ["Tilt -2%", ALL_YEARS, "0.0742"], ["Washup", ALL_YEARS, "0.0715"],
     ]);
   });
 });

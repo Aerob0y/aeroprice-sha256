@@ -10,14 +10,14 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 
 | File | Hierarchy | What it holds |
 | --- | --- | --- |
-| `versions.csv` | Version > Parent | Actuals > Base > Board > Washup, and High pax as a second child of Base |
+| `versions.csv` | Version > Parent | Actuals > Base > Board > Washup, with High pax and Tilt -2% as further children of Base |
 | `traffic.csv` | Market > Aircraft | Passengers, movements, MCTOW by airline, weight band and time band (peak, off-peak), FY2026 to FY2032 |
 | `opex.csv` | Division > Department > Cost centre | Operating costs by cost centre, with the allocation pool each starts in |
 | `capex.csv` | Plan > Group > Stream > Project, and Class group > Asset class | Capital plan with pool and commissioning date |
 | `assets.csv` | Class group > Asset class | Opening asset register at 30 June 2026 |
 | `asset_classes.csv` | Class group > Asset class | ZQN's asset classes under six groups: life, method, revalued or not |
 | `allocators.csv` | From > To, any depth | Pools (Airfield, Floorplate, Terminal Services, Corporate, Commercial) through tills to end points such as Helicopters or Domestic Jet |
-| `parameters.csv` | | WACC, tax rate, CPI |
+| `parameters.csv` | | WACC, tax rate, CPI, price tilt |
 | `charges.csv` | | Eight charges: passenger by market, landing by weight band on MCTOW, a peak movement surcharge, GA and helicopter landings; each names the end point it recovers |
 
 ## Edge cases built in
@@ -29,6 +29,7 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | A timing move done with zero rows, and a changed commissioning date | `capex.csv`, Washup |
 | A cost change in a child version | `capex.csv`, Board |
 | An undated value overridden by a child (WACC) | `parameters.csv`, Board |
+| A pricing option that differs only by version (tilt) | `parameters.csv`, Tilt -2% |
 | Monthly actuals alongside annual rows | `traffic.csv`, Airline A domestic jet FY2026 |
 | A year with zero passengers | `traffic.csv`, turboprop FY2031 |
 | A new airline from FY2029 | `traffic.csv`, Airline C |

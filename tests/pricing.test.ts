@@ -7,7 +7,7 @@ import { allocatedId } from "../src/calc/nodes/allocation.js";
 import { BUILDING_BLOCKS, buildingBlocksNode } from "../src/calc/nodes/buildingBlocks.js";
 import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { periodsNode } from "../src/calc/nodes/periods.js";
-import { chargeShares, PRICES, pricesNode } from "../src/calc/nodes/prices.js";
+import { chargeShares, chargeTilt, PRICES, pricesNode } from "../src/calc/nodes/prices.js";
 import { parameterLookup } from "../src/calc/parameters.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
@@ -160,7 +160,7 @@ describe("building blocks and prices on Southlake", () => {
       g.req = g.req.plus(d(r["Revenue requirement"]).times(d(r["Discount factor"])));
       groups.set(k, g);
     }
-    expect(groups.size).toBe(4 * 8);
+    expect(groups.size).toBe(5 * 8); // Base, Board, High pax, Tilt -2%, Washup; eight charges
     for (const [k, g] of groups) expect(g.rev.minus(g.req).abs().lt("1e-20"), k).toBe(true);
   });
 
@@ -173,6 +173,44 @@ describe("building blocks and prices on Southlake", () => {
     flat.run(flatState);
     const f = intl(flat);
     expect(f.every((p) => p.equals(f[0]!))).toBe(true);
+  });
+
+  it("tilts each year's price by (1 + CPI) x (1 + tilt), keeps PV revenue = PV requirement, and gives the untilted prices at zero tilt (covers CALC-PRC-006)", () => {
+    const rows = engine.result(PRICES).rows;
+    const path = (e: Table["rows"], v: string, charge: string) => e.filter((r) => r.Version === v && r.Charge === charge);
+    const cpi = parameterLookup(engine.result(inputNodeId("parameters")));
+    for (const charge of ["International passenger", "Landing 30t and over", "Helicopter landing"]) {
+      const tilted = path(rows, "Tilt -2%", charge);
+      expect(tilted).toHaveLength(5);
+      // (c) the year-to-year price ratio is (1 + CPI)(1 + tilt)
+      for (let i = 1; i < tilted.length; i++) {
+        const want = new Decimal(1).plus(cpi.need("Tilt -2%", String(tilted[i]!.FY), "CPI")).times("0.98");
+        expect(d(tilted[i]!.Price).dividedBy(d(tilted[i - 1]!.Price)).minus(want).abs().lt("1e-25"), charge).toBe(true);
+        expect(tilted[i]!.Tilt).toBe("-0.02");
+      }
+      // (b) PV revenue = PV requirement with the tilt on; the tilted path starts higher than Base and ends lower
+      const pv = (col: string) => tilted.reduce((s, r) => s.plus(d(r[col]).times(d(r["Discount factor"]))), new Decimal(0));
+      expect(pv("Revenue").minus(pv("Revenue requirement")).abs().lt("1e-20"), charge).toBe(true);
+      const base = path(rows, "Base", charge);
+      expect(d(tilted[0]!.Price).gt(d(base[0]!.Price))).toBe(true);
+      expect(d(tilted.at(-1)!.Price).lt(d(base.at(-1)!.Price))).toBe(true);
+    }
+    // (a) an explicit zero tilt gives exactly the prices of no tilt
+    const zeroState = structuredClone(state);
+    const p = zeroState.datasets.parameters!;
+    const wacc = p.rows.find((r) => r.Version === "Base" && r.Parameter === "WACC")!;
+    p.rows.push({ ...wacc, Parameter: "Tilt", Value: "0" });
+    const zero = new Engine(modelNodes(zeroState.datasets));
+    zero.run(zeroState);
+    const prices = (t: Table["rows"]) => t.filter((r) => r.Version === "Base").map((r) => [r.FY, r.Charge, r.Price, r.Revenue, r.Tilt]);
+    expect(prices(zero.result(PRICES).rows)).toEqual(prices(rows));
+    expect(rows.filter((r) => r.Version === "Base").every((r) => r.Tilt === "0")).toBe(true);
+    // with Flat escalation the ratio is (1 + tilt) alone
+    const flatState = { ...state, settings: { ...state.settings, priceEscalation: "Flat" } };
+    const flat = new Engine(modelNodes(flatState.datasets));
+    flat.run(flatState);
+    const f = path(flat.result(PRICES).rows, "Tilt -2%", "International passenger").map((r) => d(r.Price));
+    expect(f[1]!.dividedBy(f[0]!).minus("0.98").abs().lt("1e-25")).toBe(true);
   });
 
   it("charges nothing in a year with no volume (covers CALC-PRC-004)", () => {
@@ -188,6 +226,19 @@ describe("charge shares", () => {
     expect(chargeShares(charges([{ Charge: "A", Recovers: "X", Share: null }])).get("A")!.toString()).toBe("1");
     expect(() => chargeShares(charges([{ Charge: "A", Recovers: "X", Share: null }, { Charge: "B", Recovers: "X", Share: null }]))).toThrow(/each needs a Share/);
     expect(() => chargeShares(charges([{ Charge: "A", Recovers: "X", Share: "0.5" }, { Charge: "B", Recovers: "X", Share: "0.4" }]))).toThrow(/add to 0.9, not 1/);
+  });
+
+  it("takes a charge's own tilt, then the all-charge tilt, then 0, dated before undated (covers CALC-PRC-005)", () => {
+    const p = parameterLookup(params([
+      { Version: "Base", FY: "All years", Parameter: "Tilt", Value: "-0.02" },
+      { Version: "Base", FY: "All years", Parameter: "Tilt: A", Value: "-0.01" },
+      { Version: "Base", FY: "FY2030", Parameter: "Tilt: A", Value: "0.01" },
+      { Version: "Other", FY: "All years", Parameter: "WACC", Value: "0.08" },
+    ]));
+    expect(chargeTilt(p, "Base", "FY2029", "A").toString()).toBe("-0.01");
+    expect(chargeTilt(p, "Base", "FY2030", "A").toString()).toBe("0.01");
+    expect(chargeTilt(p, "Base", "FY2029", "B").toString()).toBe("-0.02");
+    expect(chargeTilt(p, "Other", "FY2029", "A").toString()).toBe("0");
   });
 
   it("stops if a charge has costs to recover but no volume in the whole period (covers CALC-PRC-004)", () => {

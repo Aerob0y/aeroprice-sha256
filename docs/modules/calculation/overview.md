@@ -29,7 +29,7 @@ flowchart LR
 | `asset_roll` | `input:assets`, `input:asset_classes`, `input:capex`, `input:parameters` | Opening, additions, revaluation, depreciation, disposals, closing per asset line | Step 5 |
 | `allocated:asset_roll` | `asset_roll`, `allocation` | Asset values spread to end points | Step 5 |
 | `building_blocks` | `allocated:opex`, `allocated:asset_roll`, `input:parameters` | Revenue requirement and its parts per end point | Step 5 |
-| `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters`; setting `priceEscalation` | Price path, revenue and requirement per charge and year | Step 5 |
+| `prices` | dataset `charges`, `building_blocks`, `charge_volumes`, `periods`, `input:parameters` (WACC, CPI, tilt); setting `priceEscalation` | Price path, revenue and requirement per charge and year | Step 5 |
 
 Money is in $000 throughout; prices are in dollars per unit of the charge's basis (passenger, tonne MCTOW, movement).
 The pricing chain runs for each version that has a WACC (Actuals has none, so it is not priced).

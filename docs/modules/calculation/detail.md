@@ -56,4 +56,23 @@ A pool with no allocator rows keeps its cost. The total out always equals the to
 Each charge names a Basis (a traffic fact: Passengers, Movements or MCTOW), the end point it recovers, and optional
 filters (Market, Aircraft, Weight band, Time band). Its volume is the basis summed over matching traffic. A blank
 filter means all, so landing charges by weight band, a peak surcharge on peak movements, and per-movement GA and
-helicopter charges are all just rows in `charges.csv`. Pricing them comes later.
+helicopter charges are all just rows in `charges.csv`.
+
+## Price tilt
+
+A tilt changes the shape of a price path, not what it recovers: from the second year of a pricing period the price
+index rises by (1 + CPI) x (1 + tilt), or by (1 + tilt) alone with `priceEscalation` "Flat". The first price is
+then set as before, so the present value of revenue still equals the present value of the requirement for each
+charge and period. A tilt of -0.02 makes prices fall 2% a year in real terms from a higher starting price.
+
+The tilt is a **parameter**, not a setting or a `charges.csv` attribute, so it varies by version and pricing options
+can be compared side by side: a child version holds only its tilt rows and inherits everything else. Rows in
+`parameters.csv`:
+
+- `Tilt: <charge>`, for example `Tilt: Domestic jet passenger`, tilts one charge;
+- `Tilt` tilts every charge that has no row of its own;
+- no row means a tilt of 0, which gives exactly the untilted prices.
+
+A dated row applies to that financial year's step (the first year of a period has no step, so its tilt is unused);
+an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
+has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
