@@ -127,3 +127,22 @@ Choices made (for Michael to confirm):
   `building_blocks` (negative: it lowers the requirement), so block differences add to the requirement's difference.
 - One table holds measures in different units, so it has a `Unit` column ("$ per unit of basis" for Price, "$000"
   otherwise); a chart should filter to one Measure.
+
+## What's in the price
+
+`price_build_up` splits each charge's price, each year, into the building blocks of the end point it recovers:
+part = price x block / revenue requirement, for Opex, Depreciation, Return on capital, Tax and Revaluation
+(negative). The explorer's "What's in the price" tab opens as a stacked bar chart of one charge by FY (chart C03).
+
+Choices made (for Michael to confirm):
+
+- **Smoothed prices.** Within a pricing period the price is smoothed, so a year's split uses that year's requirement
+  mix: it says what share of this year's price each block makes up, not what that year's costs alone would charge.
+- **Exact sum.** Each part is rounded to the price's decimal places (about 33) and the few units left over in the last
+  place go on the largest part, so the parts add to the price exactly. Chart sums keep 20 significant digits.
+- **No requirement in a year** (possible when the period's other years carry the cost): every block is 0 and the whole
+  price is a "Not split" part.
+- **Chart.** The preset opens on Base and the first passenger charge. ChartSpec has one chart type, so the catalogue's
+  price line over the stack is not drawn; the stack's total is the price, and `Price` is on every row of the table.
+  Series follow the explorer's natural (alphabetical) order, not the catalogue's fixed block order. On Southlake only
+  the landing charges show revaluation (revalued land is in the airfield).

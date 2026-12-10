@@ -103,13 +103,13 @@ export function App() {
 }
 
 const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices"];
+const FLOW = ["allocation", "allocated:opex", "allocated:capex", "asset_roll", "allocated:asset_roll", "building_blocks", "charge_volumes", "periods", "prices", "price_build_up", "confirmation", "comparison"];
 function flowRank(node: string): number {
   if (node.startsWith("input:")) return -1;
   const i = FLOW.indexOf(node);
   return i === -1 ? FLOW.length : i;
 }
-const TITLES: Record<string, string> = { asset_roll: "Asset roll-forward", "allocated:asset_roll": "Assets allocated", periods: "Pricing periods", prices: "Prices and revenue" };
+const TITLES: Record<string, string> = { asset_roll: "Asset roll-forward", "allocated:asset_roll": "Assets allocated", periods: "Pricing periods", prices: "Prices and revenue", price_build_up: "What's in the price", comparison: "Version comparison" };
 function nodeTitle(node: string): string {
   if (TITLES[node]) return TITLES[node];
   if (node.startsWith("input:")) return title(node.slice(6));

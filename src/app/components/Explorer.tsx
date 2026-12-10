@@ -12,6 +12,7 @@ import { Chart } from "./Chart.js";
 const fmt = (v: string | null) => (v === null ? "" : Number(v).toLocaleString("en-NZ", { maximumFractionDigits: 2 }));
 
 export function defaultSpec(table: Table, node: string, title: string): ChartSpec {
+  if (node === "price_build_up") return priceBuildUpSpec(table, title);
   const facts = table.columns.filter((c) => c.role === "fact");
   const dims = table.columns.filter((c) => c.role === "dimension" && c.name !== "Version" && c.name !== "FY");
   const versions = distinct(table, "Version");
@@ -35,6 +36,29 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
     drill: h ? { hierarchy: h.name, path: [] } : null,
     // Prices are rates: never stack them.
     type: node === "prices" || node === "periods" ? "line" : "stacked",
+  };
+}
+
+/**
+ * Preset for "What's in the price" (chart C03, GRA-006): one charge's price stacked by building block, by FY.
+ * Revaluation is negative, so it stacks below zero; the stack's total is the price.
+ */
+export function priceBuildUpSpec(table: Table, title: string): ChartSpec {
+  const versions = distinct(table, "Version");
+  const version = versions.find((v) => v === "Base") ?? versions[0];
+  // The first passenger charge, else the first charge.
+  const pax = [...new Set(table.rows.filter((r) => r.Basis === "Passengers").map((r) => String(r.Charge)))].sort(naturalSort);
+  const charge = pax[0] ?? distinct(table, "Charge")[0];
+  return {
+    id: `price_build_up:${Date.now()}`,
+    title,
+    node: "price_build_up",
+    measure: "Part of price",
+    x: "FY",
+    series: "Block",
+    filters: { ...(version ? { Version: [version] } : {}), ...(charge ? { Charge: [charge] } : {}) },
+    drill: null,
+    type: "stacked",
   };
 }
 
