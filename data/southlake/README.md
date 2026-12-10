@@ -19,7 +19,7 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | `asset_classes.csv` | Class group > Asset class | ZQN's asset classes under six groups: life, method, revalued or not |
 | `allocators.csv` | From > To, any depth | Pools (Airfield, Floorplate, Terminal Services, Corporate, Commercial) through tills to end points such as Helicopters or Domestic Jet |
 | `parameters.csv` | | WACC, tax rate, CPI, price tilt |
-| `charges.csv` | | Eight charges: passenger by market, landing by weight band on MCTOW, a peak movement surcharge, GA and helicopter landings; each names the end point it recovers |
+| `charges.csv` | | Nine charges: passenger by market, landing by weight band on MCTOW, a peak movement surcharge, GA and helicopter landings, and a baggage development levy with its own period, first charge year and asset-growth profile; each names the end point it recovers |
 
 ## Edge cases built in
 
@@ -52,3 +52,4 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | Movements with no passengers | `traffic.csv`, general aviation and helicopters |
 | Traffic split by time band, and rows with no time band | `traffic.csv`, jets split peak and off-peak; turboprop and monthly actuals not |
 | A charge with blank attributes meaning "all" | `charges.csv`, International (all aircraft), landing by weight band |
+| A development levy on its own pool and period, starting part way through it | `charges.csv` Baggage development levy; `capex.csv` 1.4.01-1.4.02 in pool Baggage levy (no allocator rows) |

@@ -13,6 +13,10 @@
  *     Method "None" or no life: not depreciated.
  *   - An asset with a disposal date leaves at the end of that year at its
  *     remaining value (shown as Disposals).
+ *   - Opening gross: the gross value in service at the start of the year: an existing
+ *     asset's Cost (its opening book value if Cost is blank), capex from the year after
+ *     it is commissioned, plus revaluations to date; a disposed asset leaves after its
+ *     disposal year. Used by development-charge price profiles (CALC-PRC-009).
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
@@ -33,6 +37,8 @@ interface Line {
   assetClass: string;
   pool: string | null;
   opening: Decimal;
+  /** Gross value at the start of the first model year (existing assets). */
+  gross: Decimal;
   /** Remaining life at the start of `lifeFrom`; null = not depreciated. */
   life: number | null;
   lifeFrom: number;
@@ -46,7 +52,7 @@ const dec = (v: unknown) => (v === null || v === undefined || v === "" ? ZERO : 
 
 export const assetRollNode: CalcNode = {
   id: ASSET_ROLL,
-  version: 1,
+  version: 2,
   reads: {
     datasets: [],
     settings: ["firstFY", "lastFY", "yearEndMonth"],
@@ -86,6 +92,7 @@ export const assetRollNode: CalcNode = {
         assetClass: String(a["Asset class"]),
         pool: a.Pool === null || a.Pool === undefined ? null : String(a.Pool),
         opening: dec(a["Opening book value"]),
+        gross: a.Cost === null || a.Cost === undefined || a.Cost === "" ? dec(a["Opening book value"]) : dec(a.Cost),
         life: c.depreciates && remaining !== null && remaining !== undefined ? Number(remaining) : null,
         lifeFrom: first,
         addedIn: null,
@@ -113,6 +120,7 @@ export const assetRollNode: CalcNode = {
         assetClass: String(r["Asset class"]),
         pool: r.Pool === null || r.Pool === undefined ? null : String(r.Pool),
         opening: ZERO,
+        gross: ZERO,
         life: c.depreciates ? c.life : null,
         lifeFrom: when + 1,
         addedIn: when,
@@ -129,6 +137,7 @@ export const assetRollNode: CalcNode = {
       const mine = [...lines, ...[...capex.values()].filter((l) => l.version === version)];
       for (const l of mine) {
         let opening = l.opening;
+        let gross = l.gross;
         for (let fy = first; fy <= last; fy++) {
           if (l.disposedIn !== null && fy > l.disposedIn) break;
           const additions = fy === l.addedIn ? l.added : ZERO;
@@ -141,7 +150,7 @@ export const assetRollNode: CalcNode = {
           let closing = opening.plus(additions).plus(revaluation).minus(depreciation);
           const disposals = fy === l.disposedIn ? closing : ZERO;
           closing = closing.minus(disposals);
-          if (!(opening.isZero() && additions.isZero() && closing.isZero() && disposals.isZero())) {
+          if (!(opening.isZero() && additions.isZero() && closing.isZero() && disposals.isZero() && gross.isZero())) {
             rows.push({
               Version: version,
               FY: fyLabel(fy),
@@ -156,9 +165,11 @@ export const assetRollNode: CalcNode = {
               Depreciation: depreciation.toString(),
               Disposals: disposals.toString(),
               Closing: closing.toString(),
+              "Opening gross": gross.toString(),
             });
           }
           opening = closing;
+          gross = gross.plus(additions).plus(revaluation);
         }
       }
     }
@@ -179,6 +190,7 @@ export const assetRollNode: CalcNode = {
         money("Revaluation"),
         money("Depreciation"),
         money("Disposals"),
+        money("Opening gross"),
       ],
       rows,
       hierarchies: [{ name: "Asset classes", levels: ["Class group", "Asset class"] }],

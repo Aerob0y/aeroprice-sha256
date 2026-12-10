@@ -36,17 +36,17 @@ export interface PricingPeriod {
 }
 
 /** Parse the pricingPeriods setting. */
-export function parsePeriods(text: string, firstFY: number, lastFY: number): PricingPeriod[] {
+export function parsePeriods(text: string, firstFY: number, lastFY: number, what = "pricingPeriods"): PricingPeriod[] {
   const out: PricingPeriod[] = [];
   for (const part of text.split(";").map((p) => p.trim()).filter((p) => p !== "")) {
     const m = /^(.+?):\s*FY(\d{4})\s*-\s*FY(\d{4})$/.exec(part);
-    if (!m) throw new Error(`pricingPeriods: "${part}" should look like "PSE4: FY2028-FY2032"`);
+    if (!m) throw new Error(`${what}: "${part}" should look like "PSE4: FY2028-FY2032"`);
     const p = { name: m[1]!.trim(), first: Number(m[2]), last: Number(m[3]) };
-    if (p.last < p.first) throw new Error(`pricingPeriods: ${p.name} ends before it starts`);
-    if (p.first < firstFY || p.last > lastFY) throw new Error(`pricingPeriods: ${p.name} runs outside the model years FY${firstFY}-FY${lastFY}`);
+    if (p.last < p.first) throw new Error(`${what}: ${p.name} ends before it starts`);
+    if (p.first < firstFY || p.last > lastFY) throw new Error(`${what}: ${p.name} runs outside the model years FY${firstFY}-FY${lastFY}`);
     const clash = out.find((q) => p.first <= q.last && q.first <= p.last);
-    if (clash) throw new Error(`pricingPeriods: ${p.name} overlaps ${clash.name}`);
-    if (out.some((q) => q.name === p.name)) throw new Error(`pricingPeriods: ${p.name} is named twice`);
+    if (clash) throw new Error(`${what}: ${p.name} overlaps ${clash.name}`);
+    if (out.some((q) => q.name === p.name)) throw new Error(`${what}: ${p.name} is named twice`);
     out.push(p);
   }
   return out;
@@ -70,37 +70,55 @@ function daysSetting(settings: Parameters<typeof intSetting>[0], key: string): n
 const YEAR_DAYS = new Decimal(365);
 const years = (days: number) => new Decimal(days).dividedBy(YEAR_DAYS);
 
+export interface YearTimes {
+  /** Revenue, expenditure, the year's opening and its closing, in years from the period's first day. */
+  rev: Decimal;
+  exp: Decimal;
+  open: Decimal;
+  close: Decimal;
+}
+
+/** The settings that time cash flows (also read by `prices` for charges with their own periods). */
+export const TIMING_SETTINGS = ["yearEndMonth", "cashFlowTiming", "revenueDaysBeforeYearEnd", "expenditureDaysBeforeYearEnd"] as const;
+
+/** A function timing year `fy` of period `p` under the timing settings (CALC-PER-001, CALC-PER-003). */
+export function periodClock(settings: Parameters<typeof intSetting>[0]): (p: PricingPeriod, fy: number) => YearTimes {
+  const timing = stringSetting(settings, "cashFlowTiming");
+  if (timing !== "days") {
+    const offset = timingOffset(timing);
+    return (p, fy) => {
+      const i = fy - p.first;
+      return { rev: offset.plus(i), exp: offset.plus(i), open: new Decimal(i), close: new Decimal(i + 1) };
+    };
+  }
+  const yem = intSetting(settings, "yearEndMonth");
+  const revDays = daysSetting(settings, "revenueDaysBeforeYearEnd");
+  const expDays = daysSetting(settings, "expenditureDaysBeforeYearEnd");
+  const yearEnd = (fy: number) => dayNumber(lastDayOfMonth(fy, yem));
+  return (p, fy) => {
+    const start = yearEnd(p.first - 1) + 1;
+    const end = yearEnd(fy);
+    return { rev: years(end - revDays - start), exp: years(end - expDays - start), open: years(yearEnd(fy - 1) + 1 - start), close: years(end - start) };
+  };
+}
+
 export const periodsNode: CalcNode = {
   id: PERIODS,
   version: 2,
   reads: {
     datasets: [],
-    settings: ["firstFY", "lastFY", "yearEndMonth", "pricingPeriods", "cashFlowTiming", "revenueDaysBeforeYearEnd", "expenditureDaysBeforeYearEnd"],
+    settings: ["firstFY", "lastFY", "pricingPeriods", ...TIMING_SETTINGS],
     nodes: [],
   },
   run({ settings }) {
     const first = intSetting(settings, "firstFY");
     const last = intSetting(settings, "lastFY");
     const periods = parsePeriods(stringSetting(settings, "pricingPeriods"), first, last);
-    const timing = stringSetting(settings, "cashFlowTiming");
-    const days = timing === "days";
-    const offset = days ? null : timingOffset(timing);
-    const yem = days ? intSetting(settings, "yearEndMonth") : 0;
-    const revDays = days ? daysSetting(settings, "revenueDaysBeforeYearEnd") : 0;
-    const expDays = days ? daysSetting(settings, "expenditureDaysBeforeYearEnd") : 0;
-    const yearEnd = (fy: number) => dayNumber(lastDayOfMonth(fy, yem));
+    const clock = periodClock(settings);
     const rows: Table["rows"] = [];
     for (let fy = first; fy <= last; fy++) {
       const p = periods.find((q) => fy >= q.first && fy <= q.last);
-      let t: { rev: Decimal; exp: Decimal; open: Decimal; close: Decimal } | null = null;
-      if (p && offset) {
-        const i = fy - p.first;
-        t = { rev: offset.plus(i), exp: offset.plus(i), open: new Decimal(i), close: new Decimal(i + 1) };
-      } else if (p) {
-        const start = yearEnd(p.first - 1) + 1;
-        const end = yearEnd(fy);
-        t = { rev: years(end - revDays - start), exp: years(end - expDays - start), open: years(yearEnd(fy - 1) + 1 - start), close: years(end - start) };
-      }
+      const t = p ? clock(p, fy) : null;
       rows.push({
         FY: fyLabel(fy),
         Period: p ? p.name : null,

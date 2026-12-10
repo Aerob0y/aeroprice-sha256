@@ -26,14 +26,14 @@ import { inputNodeId } from "./inputs.js";
 
 export const BUILDING_BLOCKS = "building_blocks";
 const ZERO = new Decimal(0);
-const PARTS = ["Opex", "Opening asset value", "Depreciation", "Revaluation", "Closing asset value", "Other revenue"] as const;
+const PARTS = ["Opex", "Opening asset value", "Depreciation", "Revaluation", "Closing asset value", "Other revenue", "Opening gross asset value"] as const;
 type Part = (typeof PARTS)[number];
 
 /** Building blocks, netting off other revenue when the `other_revenue` dataset is loaded. */
 export function buildingBlocks(otherRevenue: boolean): CalcNode {
   return {
     id: BUILDING_BLOCKS,
-    version: 2,
+    version: 3,
     reads: { datasets: [], settings: [], nodes: [allocatedId("opex"), allocatedId(ASSET_ROLL), inputNodeId("parameters"), "timegrid", ...(otherRevenue ? [allocatedId("other_revenue")] : [])] },
     run({ nodes }) {
       const params = parameterLookup(nodes[inputNodeId("parameters")]!);
@@ -53,6 +53,7 @@ export function buildingBlocks(otherRevenue: boolean): CalcNode {
         add(r.Version, r.FY, r["End point"], "Depreciation", r.Depreciation);
         add(r.Version, r.FY, r["End point"], "Revaluation", r.Revaluation);
         add(r.Version, r.FY, r["End point"], "Closing asset value", r.Closing);
+        add(r.Version, r.FY, r["End point"], "Opening gross asset value", r["Opening gross"]);
       }
       const rows: Table["rows"] = [];
       for (const key of [...sums.keys()].sort()) {
@@ -81,6 +82,7 @@ export function buildingBlocks(otherRevenue: boolean): CalcNode {
           "Closing asset value": s["Closing asset value"].toString(),
           Interest: interest.toString(),
           "Other revenue": s["Other revenue"].negated().toString(),
+          "Opening gross asset value": s["Opening gross asset value"].toString(),
         });
       }
       const money = (name: string) => ({ name, role: "fact" as const, type: "decimal" as const, unit: "$000" });
@@ -90,7 +92,7 @@ export function buildingBlocks(otherRevenue: boolean): CalcNode {
           { name: "Version", role: "dimension", type: "string" },
           { name: "FY", role: "dimension", type: "string" },
           { name: "End point", role: "dimension", type: "string" },
-          ...["Revenue requirement", "Opex", "Depreciation", "Revaluation", "Return on capital", "Tax", "Opening asset value", "Closing asset value", "Interest", "Other revenue"].map(money),
+          ...["Revenue requirement", "Opex", "Depreciation", "Revaluation", "Return on capital", "Tax", "Opening asset value", "Closing asset value", "Interest", "Other revenue", "Opening gross asset value"].map(money),
         ],
         rows,
       };

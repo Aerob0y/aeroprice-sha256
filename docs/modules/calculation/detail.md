@@ -77,6 +77,44 @@ A dated row applies to that financial year's step (the first year of a period ha
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
 
+## Development charges (levies)
+
+A development levy recovers one project through its own charge. In aeroprice it is an ordinary charge with an end
+point of its own and four optional columns in `charges.csv`:
+
+| Column | Meaning | Blank means |
+| --- | --- | --- |
+| `Periods` | Its own pricing periods, written like `pricingPeriods` (e.g. `BDL1: FY2027-FY2032`). They can start before the global periods (in a past year of the model) and be long. | The global `pricingPeriods` |
+| `First charge year` | First year the levy is charged (`FY2029`). Before it the price index is 0; in it, 1. | The first year of each period |
+| `Profile` | `Fare index` (CPI and tilt, reset to 1 at each period start) or `Asset growth` | `Fare index` |
+| `Hold on zero` | `Y`: under Asset growth, hold the ratio at 1 when last year's gross value is zero | An error in that case |
+
+**Asset growth.** After the first charge year, index = last year's x (opening gross asset value this year / last
+year's) x (1 + CPI) x (1 + tilt), and it never resets at a new period, so the levy steps up in the year after capex
+in its pool is commissioned and carries that level into later periods. Each period's level is still solved so that
+PV revenue = PV requirement over that period, discounted from the period's own start with the WACC of its first year.
+
+**Gross asset value** is new in the asset roll (`Opening gross`): the cost in service at the start of the year (an
+existing asset's Cost, or its opening book value if Cost is blank; capex from the year after commissioning), plus
+revaluations to date, until disposal. A fully depreciated asset still counts.
+
+Tilts are per charge already (`Tilt: <charge>` parameters, by version), so a levy's tilt needs nothing new.
+
+Southlake: the **Baggage development levy** recovers a baggage system replacement (stage A commissioned in FY2028,
+stage B in FY2030) in its own pool, `Baggage levy`, which has no allocator rows and so is its own end point. It is
+charged on every passenger over `BDL1: FY2027-FY2032` from FY2029, on Asset growth, holding on zero.
+
+Choices made (for Michael to confirm):
+
+- The profile uses the **opening** gross value, so it steps in the year after commissioning (when the asset is first
+  in service for a full year), not in the commissioning year.
+- A zero gross value without `Hold on zero` is an error, not an index of 0, so a levy cannot silently stop.
+- Inflation in the profile is CPI with `priceEscalation` "CPI" and none with "Flat", as for the fare index; a tilt
+  applies on top.
+- Periods may start before the global ones but must sit inside the model years: years before the first model year
+  have no data. Locking past years at their charged price (the implicit wash-up) is a separate issue; here past years
+  in the period are priced like any other.
+
 ## Other revenue
 
 Some regulated revenue is not from a priced charge: airline leases and agency rental in the terminal, GA parking and

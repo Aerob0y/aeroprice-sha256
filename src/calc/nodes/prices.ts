@@ -31,11 +31,12 @@ import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
 import { Decimal } from "../decimal.js";
 import { parameterLookup, type Parameters } from "../parameters.js";
-import { stringSetting } from "../settings.js";
+import { intSetting, stringSetting } from "../settings.js";
+import { fyLabel } from "../time.js";
 import { BUILDING_BLOCKS } from "./buildingBlocks.js";
 import { CHARGE_VOLUMES } from "./chargeVolumes.js";
 import { inputNodeId } from "./inputs.js";
-import { PERIODS } from "./periods.js";
+import { parsePeriods, periodClock, PERIODS, TIMING_SETTINGS, type PricingPeriod, type YearTimes } from "./periods.js";
 
 export const PRICES = "prices";
 const ZERO = new Decimal(0);
@@ -70,12 +71,95 @@ export function chargeTilt(params: Parameters, version: string, fy: string, char
   return params.get(version, fy, `Tilt: ${charge}`) ?? params.get(version, fy, "Tilt") ?? ZERO;
 }
 
+/** How a charge is priced: its periods, first charge year and price profile (CALC-PRC-008, CALC-PRC-009). */
+export interface ChargeTerms {
+  charge: string;
+  end: string;
+  basis: string | null;
+  /** Each pricing period with its years and their timing, in year order. */
+  periods: [string, { fy: string; discountYears: Decimal; expenditureYears: Decimal; openingYears: Decimal; closingYears: Decimal }[]][];
+  firstCharge: number | null;
+  profile: "Fare index" | "Asset growth";
+  holdOnZero: boolean;
+}
+
+const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+
+/** Read a charge's own Periods, First charge year, Profile and Hold on zero; blank means the global periods, no start year, the fare index. */
+export function chargeTerms(
+  c: Table["rows"][number],
+  firstFY: number,
+  lastFY: number,
+  clock: (p: PricingPeriod, fy: number) => YearTimes,
+  globalPeriods: ReadonlyMap<string, ChargeTerms["periods"][number][1]>,
+): ChargeTerms {
+  const charge = String(c.Charge);
+  const own = text(c.Periods);
+  const periods: ChargeTerms["periods"] = own === ""
+    ? [...globalPeriods]
+    : parsePeriods(own, firstFY, lastFY, `charges: "${charge}" Periods`).sort((a, b) => a.first - b.first).map((p) => {
+        const ys = [];
+        for (let fy = p.first; fy <= p.last; fy++) {
+          const t = clock(p, fy);
+          ys.push({ fy: fyLabel(fy), discountYears: t.rev, expenditureYears: t.exp, openingYears: t.open, closingYears: t.close });
+        }
+        return [p.name, ys];
+      });
+  const start = text(c["First charge year"]);
+  const m = /^(?:FY)?(\d{4})$/.exec(start);
+  if (start !== "" && !m) throw new Error(`charges: "${charge}" First charge year "${start}" should look like FY2029`);
+  const profile = text(c.Profile) || "Fare index";
+  if (profile !== "Fare index" && profile !== "Asset growth") throw new Error(`charges: "${charge}" Profile must be "Fare index" or "Asset growth", got "${profile}"`);
+  const hold = text(c["Hold on zero"]).toUpperCase();
+  if (hold !== "" && hold !== "Y" && hold !== "N") throw new Error(`charges: "${charge}" Hold on zero must be Y or N, got "${hold}"`);
+  return { charge, end: String(c.Recovers ?? ""), basis: c.Basis === null || c.Basis === undefined ? null : String(c.Basis), periods, firstCharge: m ? Number(m[1]) : null, profile, holdOnZero: hold === "Y" };
+}
+
+/**
+ * The price index of every year of a charge's periods. Before the first charge year it is 0 and in it 1.
+ * Fare index: 1 in each period's first year, then x (1 + CPI) x (1 + tilt). Asset growth: from the
+ * first charge year (or the first year of the first period), x (opening gross asset value / last year's)
+ * x (1 + CPI) x (1 + tilt) every year, never reset at a new period; a zero last-year value holds the
+ * ratio at 1 with Hold on zero, and is an error otherwise.
+ */
+export function priceIndex(
+  c: ChargeTerms,
+  block: (fy: number, col: string) => Decimal,
+  cpi: (fy: number) => Decimal,
+  tilt: (fy: number) => Decimal,
+): Map<string, Decimal> {
+  const out = new Map<string, Decimal>();
+  const fyNum = (fy: string) => Number(fy.slice(2));
+  const all = c.periods.flatMap(([, ys]) => ys.map((y) => fyNum(y.fy)));
+  if (all.length === 0) return out;
+  const periodStart = new Set(c.periods.map(([, ys]) => fyNum(ys[0]!.fy)));
+  const from = c.firstCharge ?? all[0]!;
+  let index = ZERO;
+  for (let fy = Math.min(all[0]!, from); fy <= all.at(-1)!; fy++) {
+    if (fy < from) index = ZERO;
+    else if (fy === from) index = ONE;
+    else if (c.profile === "Fare index" && periodStart.has(fy)) index = ONE;
+    else {
+      let ratio = ONE;
+      if (c.profile === "Asset growth") {
+        const before = block(fy - 1, "Opening gross asset value");
+        const now = block(fy, "Opening gross asset value");
+        if (!before.isZero()) ratio = now.dividedBy(before);
+        else if (!c.holdOnZero) throw new Error(`prices: "${c.charge}" follows its gross asset value, which is zero in FY${fy - 1}; set Hold on zero to Y to hold the price`);
+      }
+      index = index.times(ratio).times(ONE.plus(cpi(fy))).times(ONE.plus(tilt(fy)));
+    }
+    out.set(fyLabel(fy), index);
+  }
+  return out;
+}
+
 export const pricesNode: CalcNode = {
   id: PRICES,
-  version: 4,
+  version: 5,
   reads: {
     datasets: ["charges"],
-    settings: ["priceEscalation", "cashFlowTiming"],
+    settings: ["priceEscalation", "firstFY", "lastFY", ...TIMING_SETTINGS],
     nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters")],
   },
   run({ datasets, settings, nodes }) {
@@ -98,11 +182,12 @@ export const pricesNode: CalcNode = {
     const volume = new Map<string, Decimal>();
     for (const r of nodes[CHARGE_VOLUMES]!.rows) volume.set(JSON.stringify([r.Version, r.FY, r.Charge]), new Decimal(String(r.Volume)));
     const years = (v: unknown) => (v === null || v === undefined ? ZERO : new Decimal(String(v)));
-    const periods = new Map<string, { fy: string; discountYears: Decimal; expenditureYears: Decimal; openingYears: Decimal; closingYears: Decimal }[]>();
+    type Year = { fy: string; discountYears: Decimal; expenditureYears: Decimal; openingYears: Decimal; closingYears: Decimal };
+    const globalPeriods = new Map<string, Year[]>();
     for (const p of nodes[PERIODS]!.rows) {
       if (p.Period === null || p.Period === undefined) continue;
       const name = String(p.Period);
-      periods.set(name, [...(periods.get(name) ?? []), {
+      globalPeriods.set(name, [...(globalPeriods.get(name) ?? []), {
         fy: String(p.FY),
         discountYears: years(p["Discount years"]),
         expenditureYears: years(p["Expenditure years"]),
@@ -110,51 +195,48 @@ export const pricesNode: CalcNode = {
         closingYears: years(p["Closing years"]),
       }]);
     }
-    const charges = [...datasets.charges!.rows].sort((a, b) => (String(a.Charge) < String(b.Charge) ? -1 : 1));
+    const firstFY = intSetting(settings, "firstFY");
+    const lastFY = intSetting(settings, "lastFY");
+    const clock = periodClock(settings);
+    const charges = [...datasets.charges!.rows].sort((a, b) => (String(a.Charge) < String(b.Charge) ? -1 : 1)).map((c) => chargeTerms(c, firstFY, lastFY, clock, globalPeriods));
 
     const rows: Table["rows"] = [];
     for (const version of params.versions) {
-      for (const [period, years] of periods) {
-        const wacc = params.need(version, years[0]!.fy, "WACC");
-        const timing = years.map((y, i) => ({
-          ...y,
-          cpi: i > 0 && escalation === "CPI" ? params.need(version, y.fy, "CPI") : ZERO,
-          discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)),
-        }));
-        const df = (t: Decimal) => ONE.dividedBy(ONE.plus(wacc).pow(t));
-        /** Present value of an end point's requirement in cash-flow form (cashFlowTiming "days"). */
-        const cashFlowPV = (end: string) => {
-          let pv = ZERO;
-          timing.forEach((t, i) => {
-            const b = (col: string) => block(version, t.fy, end, col);
-            const opening = b("Opening asset value");
-            const closing = b("Closing asset value");
-            // Building blocks show revaluation negated (as a deduction).
-            const additions = closing.minus(opening).plus(b("Revaluation")).plus(b("Depreciation"));
-            const openingFlow = i === 0 ? opening : opening.minus(block(version, timing[i - 1]!.fy, end, "Closing asset value"));
-            pv = pv.plus(openingFlow.times(df(t.openingYears)));
-            pv = pv.plus(additions.plus(b("Opex")).plus(b("Tax")).times(df(t.expenditureYears)));
-            // Other revenue (shown negated) arrives with revenue and is netted off.
-            pv = pv.plus(b("Other revenue").times(df(t.discountYears)));
-            if (i === timing.length - 1) pv = pv.minus(closing.times(df(t.closingYears)));
-          });
-          return pv;
-        };
-        for (const c of charges) {
-          const charge = String(c.Charge);
-          const share = shares.get(charge)!;
-          let index = ONE;
-          const lines = timing.map((t, i) => {
-            const tilt = chargeTilt(params, version, t.fy, charge);
-            if (i > 0) index = index.times(ONE.plus(t.cpi)).times(ONE.plus(tilt));
-            return { ...t, index, tilt };
-          }).map((t) => ({
-            ...t,
-            req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
-            vol: volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO,
-            other: block(version, t.fy, String(c.Recovers), "Other revenue").negated().times(share),
+      for (const c of charges) {
+        const { charge, end } = c;
+        const share = shares.get(charge)!;
+        const index = priceIndex(c, (fy, col) => block(version, fyLabel(fy), end, col), (fy) => (escalation === "CPI" ? params.need(version, fyLabel(fy), "CPI") : ZERO), (fy) => chargeTilt(params, version, fyLabel(fy), charge));
+        for (const [period, yrs] of c.periods) {
+          const wacc = params.need(version, yrs[0]!.fy, "WACC");
+          const df = (t: Decimal) => ONE.dividedBy(ONE.plus(wacc).pow(t));
+          const lines = yrs.map((y) => ({
+            ...y,
+            discount: df(y.discountYears),
+            index: index.get(y.fy)!,
+            tilt: chargeTilt(params, version, y.fy, charge),
+            req: (requirement.get(JSON.stringify([version, y.fy, end])) ?? ZERO).times(share),
+            vol: volume.get(JSON.stringify([version, y.fy, charge])) ?? ZERO,
+            other: block(version, y.fy, end, "Other revenue").negated().times(share),
           }));
-          const pvReq = cashFlowForm ? cashFlowPV(String(c.Recovers)).times(share) : lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
+          /** Present value of the end point's requirement in cash-flow form (cashFlowTiming "days"). */
+          const cashFlowPV = () => {
+            let pv = ZERO;
+            yrs.forEach((t, i) => {
+              const b = (col: string) => block(version, t.fy, end, col);
+              const opening = b("Opening asset value");
+              const closing = b("Closing asset value");
+              // Building blocks show revaluation negated (as a deduction).
+              const additions = closing.minus(opening).plus(b("Revaluation")).plus(b("Depreciation"));
+              const openingFlow = i === 0 ? opening : opening.minus(block(version, yrs[i - 1]!.fy, end, "Closing asset value"));
+              pv = pv.plus(openingFlow.times(df(t.openingYears)));
+              pv = pv.plus(additions.plus(b("Opex")).plus(b("Tax")).times(df(t.expenditureYears)));
+              // Other revenue (shown negated) arrives with revenue and is netted off.
+              pv = pv.plus(b("Other revenue").times(df(t.discountYears)));
+              if (i === yrs.length - 1) pv = pv.minus(closing.times(df(t.closingYears)));
+            });
+            return pv.times(share);
+          };
+          const pvReq = cashFlowForm ? cashFlowPV() : lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
           const pvUnits = lines.reduce((s, l) => s.plus(l.vol.times(l.index).times(l.discount)), ZERO);
           if (pvUnits.isZero() && !pvReq.isZero()) throw new Error(`prices: "${charge}" has costs to recover in ${period} (${version}) but no volume`);
           const first = pvUnits.isZero() ? ZERO : pvReq.times(1000).dividedBy(pvUnits);
@@ -165,8 +247,8 @@ export const pricesNode: CalcNode = {
               Period: period,
               FY: l.fy,
               Charge: charge,
-              Recovers: c.Recovers ?? null,
-              Basis: c.Basis ?? null,
+              Recovers: end,
+              Basis: c.basis,
               Price: price.toString(),
               Revenue: price.times(l.vol).dividedBy(1000).toString(),
               "Revenue requirement": l.req.toString(),

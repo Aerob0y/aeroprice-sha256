@@ -482,6 +482,26 @@
         "name": "Share",
         "role": "attribute",
         "type": "decimal"
+      },
+      {
+        "name": "Periods",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "First charge year",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Profile",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Hold on zero",
+        "role": "attribute",
+        "type": "string"
       }
     ]
   }

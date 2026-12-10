@@ -468,8 +468,8 @@ decision.
 final decision to the cent, so they matter. Opex and discount-factor rows for later development tills pointed two rows
 down (harmless while those tills had no opex). Make start year and profile rule explicit inputs per till.
 
-**aeroprice today.** A charge recovers a share of an end point (CALC-PRC-001); periods are global. Per-charge periods,
-start years and asset-growth profiles are not built.
+**aeroprice today.** A charge can have its own periods, first charge year and an asset-growth profile with hold on
+zero (CALC-PRC-008/009), on gross asset value from the asset roll (CALC-AST-005). Locked past years are not built.
 
 ---
 
@@ -584,7 +584,7 @@ weights and assembled published charges are not built.
 | 9 | Tilted / level / indexed asset charge | Yes, four profiles | Straight line |
 | 10 | Price/revenue path with carried balance | Yes | No |
 | 11 | Residual RAB levelisation | Described, tested on an example | No |
-| 12 | Development-charge tills, start year, asset-growth profile | One model | No |
+| 12 | Development-charge tills, start year, asset-growth profile | One model | Yes (no locked years) |
 | 13 | Fixed category weights, assembled charges | One model | Shares only |
 | 14 | Allocation completeness, shares from units | Later engine | Pool keeps cost; routes |
 | 15 | Half-year first-year depreciation, recursive roll | Mixed | Next-year start |
