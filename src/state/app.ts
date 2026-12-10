@@ -12,6 +12,7 @@ import { DatasetMarking } from "../contracts/marking.js";
 import { SettingValue, type ModelState } from "../contracts/state.js";
 import type { Table } from "../contracts/table.js";
 import { applyMarking, type Issue } from "../inputs/marking.js";
+import { FORMAT_VERSION, openAero } from "../storage/aero.js";
 
 export const Source = z.object({
   /** Where it came from, e.g. "opex.csv" or "Budget.xlsx > Opex". */
@@ -113,6 +114,56 @@ export function applyEdit(state: AppState, edit: Edit, at: string): AppState {
   }
   next.log.push({ at, edit: e });
   return next;
+}
+
+/** A saved file once opened: its state brought up to date, and the settings that had to be added. */
+export interface Opened {
+  state: AppState;
+  /** The format version the file was saved in. */
+  formatVersion: number;
+  /** Settings the file lacked, filled from the defaults of a new model. Empty for a current file. */
+  added: { key: string; value: SettingValue }[];
+}
+
+/**
+ * Steps that bring a saved state from one format version to the next, run on the
+ * decrypted JSON before it is checked. Keyed by the version a step starts from.
+ */
+const MIGRATIONS: Record<number, (raw: unknown) => unknown> = {
+  // 1 -> 2: same shape. Version 1 files can lack the pricing settings; upgradeState fills them.
+  1: (raw) => raw,
+};
+
+/**
+ * Bring a decrypted state saved in `formatVersion` up to date: run each format
+ * step, check the shape, then add any setting a new model has and the file lacks,
+ * with its default, as a logged setSetting edit at time `at`. A current, complete
+ * state comes back unchanged.
+ */
+export function upgradeState(raw: unknown, formatVersion: number, at: string): Opened {
+  if (formatVersion > FORMAT_VERSION) throw new Error("This file was saved by a newer version of the app");
+  let data = raw;
+  for (let v = formatVersion; v < FORMAT_VERSION; v++) {
+    const step = MIGRATIONS[v];
+    if (!step) throw new Error(`Files in format version ${v} can no longer be opened`);
+    data = step(data);
+  }
+  let state = AppState.parse(data);
+  const defaults = emptyState().settings;
+  const added: Opened["added"] = [];
+  for (const key of Object.keys(defaults).sort()) {
+    if (key in state.settings) continue;
+    const value = defaults[key]!;
+    state = applyEdit(state, { kind: "setSetting", key, value }, at);
+    added.push({ key, value });
+  }
+  return { state, formatVersion, added };
+}
+
+/** Open an .aero file and bring it up to date (see upgradeState). */
+export async function openAppState(text: string, password: string, at: string): Promise<Opened> {
+  const { state, envelope } = await openAero(text, password);
+  return upgradeState(state, envelope.formatVersion, at);
 }
 
 export interface DatasetStatus {

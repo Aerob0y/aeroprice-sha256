@@ -3,8 +3,14 @@ import { inputNodes, inputNodeId, ALL_YEARS } from "../src/calc/nodes/inputs.js"
 import { Engine } from "../src/engine/engine.js";
 import { aggregate, toCsv, naturalSort } from "../src/graphing/aggregate.js";
 import { suggestMarking, datasetName } from "../src/inputs/suggest.js";
-import { applyEdit, emptyState, toModelState, type AppState } from "../src/state/app.js";
-import { saveAero, openAero } from "../src/storage/aero.js";
+import { readFileSync } from "node:fs";
+import { applyEdit, emptyState, openAppState, toModelState, upgradeState, type AppState } from "../src/state/app.js";
+import { saveAero, openAero, FORMAT_VERSION } from "../src/storage/aero.js";
+import { modelNodes } from "../src/calc/registry.js";
+import { PRICES } from "../src/calc/nodes/prices.js";
+import { parseCsv } from "../src/inputs/csv.js";
+import { DatasetMarking } from "../src/contracts/marking.js";
+import { southlakeMarking } from "./southlake.js";
 import type { ChartSpec } from "../src/contracts/chart.js";
 import { southlakeState } from "./southlake.js";
 
@@ -135,5 +141,63 @@ describe("save file", () => {
     expect(a.kdf.salt).not.toBe(b.kdf.salt);
     expect(a.cipher.iv).not.toBe(b.cipher.iv);
     await expect(saveAero({}, "short", "t")).rejects.toThrow(/at least 8/);
+  });
+});
+
+describe("opening older files", () => {
+  const DIR = new URL("../data/southlake/", import.meta.url);
+  /** Southlake Regional as the app holds it: raw cells, markings and settings. */
+  function southlakeApp(): AppState {
+    const state = emptyState("Southlake Regional (dummy data)");
+    state.settings = JSON.parse(readFileSync(new URL("settings.json", DIR), "utf8"));
+    for (const [dataset, m] of Object.entries(southlakeMarking)) {
+      state.sources[dataset] = { fileName: m.file, raw: parseCsv(readFileSync(new URL(m.file, DIR), "utf8")), marking: DatasetMarking.parse({ ...m, dataset }) };
+    }
+    return state;
+  }
+  /** Save as an older app did: the given format version in the header. */
+  async function saveAs(state: unknown, formatVersion: number): Promise<string> {
+    const env = JSON.parse(await saveAero(state, "password1", "0.2.0", 1000));
+    env.formatVersion = formatVersion;
+    return JSON.stringify(env);
+  }
+
+  it("refuses a newer format, rejects a header with no version, and steps older formats up (covers STO-003)", async () => {
+    expect(JSON.parse(await saveAero({}, "password1", "t", 1000)).formatVersion).toBe(FORMAT_VERSION);
+    await expect(openAppState(await saveAs(emptyState(), FORMAT_VERSION + 1), "password1", T)).rejects.toThrow(/newer version/);
+    const env = JSON.parse(await saveAero(emptyState(), "password1", "t", 1000));
+    delete env.formatVersion;
+    await expect(openAero(JSON.stringify(env), "password1")).rejects.toThrow(/not an .aero file/);
+    const opened = await openAppState(await saveAs(emptyState(), 1), "password1", T);
+    expect(opened.formatVersion).toBe(1);
+    expect(opened.state).toEqual(emptyState());
+    expect(() => upgradeState({}, 0, T)).toThrow(/can no longer be opened/);
+  });
+
+  it("adds missing pricing settings with defaults, lists and logs them, and prices; a current file opens unchanged (covers STO-004)", async () => {
+    const current = southlakeApp();
+    const old = structuredClone(current);
+    for (const k of ["pricingPeriods", "cashFlowTiming", "priceEscalation"]) delete old.settings[k];
+
+    // Before: the engine stops at the pricing periods.
+    const before = new Engine(modelNodes(toModelState(old).model.datasets)).run(toModelState(old).model);
+    expect(before.errors.periods).toMatch(/needs setting/);
+
+    const opened = await openAppState(await saveAs(old, 1), "password1", T);
+    const defaults = emptyState().settings;
+    expect(opened.added).toEqual(["cashFlowTiming", "priceEscalation", "pricingPeriods"].map((key) => ({ key, value: defaults[key] })));
+    expect(opened.state.log.slice(-3)).toEqual(opened.added.map(({ key, value }) => ({ at: T, edit: { kind: "setSetting", key, value } })));
+    expect(opened.state.settings).toEqual({ ...old.settings, ...Object.fromEntries(opened.added.map((a) => [a.key, a.value])) });
+
+    const { model } = toModelState(opened.state);
+    const engine = new Engine(modelNodes(model.datasets));
+    const report = engine.run(model);
+    expect(report.errors).toEqual({});
+    expect(engine.result(PRICES).rows.length).toBeGreaterThan(0);
+
+    const same = await openAppState(await saveAero(current, "password1", "t", 1000), "password1", T);
+    expect(same.added).toEqual([]);
+    expect(same.formatVersion).toBe(FORMAT_VERSION);
+    expect(same.state).toEqual(current);
   });
 });
