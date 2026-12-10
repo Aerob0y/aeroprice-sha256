@@ -20,12 +20,12 @@ flowchart LR
 
 | Module | Takes in | Gives out | Built |
 | --- | --- | --- | --- |
-| [Inputs](modules/inputs/overview.md) | File text, column marking | Datasets (Tables) and a list of issues | Step 2 started |
-| [Storage](modules/storage/overview.md) | Model state, password, audience | Encrypted `.aero` file, and back | Step 8 |
+| [Inputs](modules/inputs/overview.md) | CSV or xlsx, column marking | Datasets (Tables) and a list of issues | Step 3 |
+| [Storage](modules/storage/overview.md) | App state, password | Encrypted `.aero` file, and back | Step 3 (audiences later) |
 | [Engine core](modules/engine-core/overview.md) | Model state, calculation nodes | Result Table per node, run report | Step 1 |
-| [Calculation](modules/calculation/overview.md) | Datasets and settings each node declares | Result Tables | Step 1 started |
-| [Graphing](modules/graphing/overview.md) | Result Tables, chart spec | Charts, PNG/SVG/CSV export | Step 7 |
-| [UI](modules/ui/overview.md) | Model state, results | Edits to the model state | Step 7 |
+| [Calculation](modules/calculation/overview.md) | Datasets and settings each node declares | Result Tables | Input nodes (step 3); pricing later |
+| [Graphing](modules/graphing/overview.md) | Result Tables, chart spec | Charts, PNG and CSV export | Step 3 |
+| [UI](modules/ui/overview.md) | App state, results | Edits to the app state | Step 3 |
 
 The three shared contracts are in `src/contracts/`: `Table` (every dataset and result), `ModelState` (the single
 source of truth) and `CalcNode` (a pure calculation step).

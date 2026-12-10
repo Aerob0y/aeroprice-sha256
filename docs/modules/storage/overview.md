@@ -1,5 +1,10 @@
-# Storage: overview (planned, step 8)
+# Storage: overview
 
-**Takes in:** a model state, a password and an audience (full model, airline view, published view).
-**Gives out:** an encrypted `.aero` file (AES-256-GCM, key from PBKDF2), signed by the airport; and the reverse.
-**Must never:** change the content of the model state. A restricted view is a separate file holding only what that audience may see.
+**Takes in:** the app state and a password. **Gives out:** an `.aero` file; and the reverse.
+
+The file is JSON with a readable header (format version, engine version, encryption settings) and the encrypted
+state: every uploaded file's raw cells, column markings, hierarchies, settings, saved charts and the edit log. It
+uses the browser's own Web Crypto: PBKDF2-SHA-256 (600,000 rounds) turns the password into a key, AES-256-GCM
+encrypts and seals the content. A lost password cannot be recovered.
+
+Not yet built: share files restricted to an audience (airline view, published view), and signing.

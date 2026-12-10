@@ -25,6 +25,10 @@ export interface RunReport {
   reused: string[];
   /** Output hash per node after the run. */
   outputHashes: Record<string, string>;
+  /** Nodes that failed, with the message; their dependents are skipped. */
+  errors: Record<string, string>;
+  /** Nodes not run because a node they read failed. */
+  skipped: string[];
 }
 
 export class Engine {
@@ -46,9 +50,31 @@ export class Engine {
   }
 
   run(state: ModelState): RunReport {
-    const report: RunReport = { ran: [], reused: [], outputHashes: {} };
+    const report: RunReport = { ran: [], reused: [], outputHashes: {}, errors: {}, skipped: [] };
+    const failed = new Set<string>();
     for (const id of this.graph.order) {
       const node = this.graph.nodes.get(id)!;
+      if (node.reads.nodes.some((n) => failed.has(n))) {
+        failed.add(id);
+        this.cache.delete(id);
+        report.skipped.push(id);
+        continue;
+      }
+      try {
+        this.runNode(node, state, report);
+      } catch (e) {
+        failed.add(id);
+        this.cache.delete(id);
+        report.errors[id] = e instanceof Error ? e.message : String(e);
+      }
+    }
+    return report;
+  }
+
+  /** Run one node, or reuse its cached result, and record what happened. */
+  private runNode(node: CalcNode, state: ModelState, report: RunReport): void {
+    const id = node.id;
+    {
       const inputs = this.collectInputs(node, state);
       const inputHash = hashValue({
         id: node.id,
@@ -69,7 +95,11 @@ export class Engine {
       }
       report.outputHashes[id] = this.cache.get(id)!.outputHash;
     }
-    return report;
+  }
+
+  /** Whether a node has a current result. */
+  has(id: string): boolean {
+    return this.cache.has(id);
   }
 
   private collectInputs(node: CalcNode, state: ModelState): NodeInputs {

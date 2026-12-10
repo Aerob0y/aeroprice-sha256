@@ -1,0 +1,260 @@
+/**
+ * The app shell. Holds the model state (with undo), sends it to the engine in the
+ * background, and shows one tab per part of the model.
+ */
+import { useMemo, useState } from "react";
+import { inputNodeId } from "../calc/nodes/inputs.js";
+import type { ChartSpec } from "../contracts/chart.js";
+import { AppState, applyEdit, emptyState, toModelState, type Edit } from "../state/app.js";
+import { openAero, saveAero } from "../storage/aero.js";
+import { DataTab } from "./components/DataTab.js";
+import { defaultSpec, Explorer } from "./components/Explorer.js";
+import { southlakeAppState, southlakeCsvUrls, templateXlsxUrl } from "./southlake.js";
+import { useEngine } from "./useEngine.js";
+
+export const ENGINE_VERSION = "0.3.0";
+
+type Tab = "start" | "data" | `ds:${string}` | "charts" | "settings" | "audit";
+
+export function App() {
+  const [history, setHistory] = useState<AppState[]>([southlakeAppState()]);
+  const state = history[history.length - 1]!;
+  const [tab, setTab] = useState<Tab>("start");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [specs, setSpecs] = useState<Record<string, ChartSpec>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const { model, status } = useMemo(() => toModelState(state), [state]);
+  const { result, busy } = useEngine(model);
+
+  const apply = (e: Edit) => {
+    try {
+      setError(null);
+      setHistory((h) => [...h.slice(-49), applyEdit(h[h.length - 1]!, e, new Date().toISOString())]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const replace = (s: AppState) => {
+    setHistory([s]);
+    setSpecs({});
+    setSelected(null);
+  };
+
+  const inputTabs = Object.keys(model.datasets)
+    .sort()
+    .filter((d) => result?.results[inputNodeId(d)]);
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <strong className="brand">aeroprice</strong>
+        <span className="model-name">{state.name}</span>
+        <span className={busy ? "status busy" : "status"}>{busy ? "Calculating…" : result ? `Up to date · ${result.ms.toFixed(0)} ms` : ""}</span>
+        <span className="spacer" />
+        <button disabled={history.length < 2} onClick={() => setHistory((h) => h.slice(0, -1))}>Undo</button>
+        <button onClick={() => setSaving(true)}>Save .aero</button>
+      </header>
+      <nav className="tabs">
+        <TabButton tab="start" cur={tab} set={setTab}>Start</TabButton>
+        <TabButton tab="data" cur={tab} set={setTab}>Data</TabButton>
+        {inputTabs.map((d) => <TabButton key={d} tab={`ds:${d}`} cur={tab} set={setTab}>{title(d)}</TabButton>)}
+        <TabButton tab="charts" cur={tab} set={setTab}>Saved charts ({state.charts.length})</TabButton>
+        <TabButton tab="settings" cur={tab} set={setTab}>Settings</TabButton>
+        <TabButton tab="audit" cur={tab} set={setTab}>Audit</TabButton>
+      </nav>
+      {error && <div className="issue error banner" onClick={() => setError(null)}>{error}</div>}
+      {result?.error && <div className="issue error banner">Engine: {result.error}</div>}
+      <main>
+        {tab === "start" && <StartTab onLoad={(s) => { replace(s); setTab("data"); }} setError={setError} />}
+        {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
+        {tab.startsWith("ds:") && (() => {
+          const d = tab.slice(3);
+          const node = inputNodeId(d);
+          const table = result?.results[node];
+          if (!table) return <p className="hint">{result?.report.errors[node] ?? "No results for this dataset yet."}</p>;
+          const spec = specs[node] ?? defaultSpec(table, node, title(d));
+          return <Explorer table={table} spec={spec} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
+        })()}
+        {tab === "charts" && (
+          <div className="saved">
+            {!state.charts.length && <p className="hint">Save a chart from any dataset tab and it appears here, and in the saved file.</p>}
+            {state.charts.map((c) => {
+              const table = result?.results[c.node];
+              return (
+                <section key={c.id} className="panel">
+                  <div className="row"><span className="spacer" /><button className="link" onClick={() => apply({ kind: "removeChart", id: c.id })}>Remove</button></div>
+                  {table ? <Explorer table={table} spec={c} onChange={(s) => apply({ kind: "saveChart", chart: s })} /> : <p className="hint">The data for this chart is not available.</p>}
+                </section>
+              );
+            })}
+          </div>
+        )}
+        {tab === "settings" && <SettingsTab state={state} apply={apply} />}
+        {tab === "audit" && <AuditTab state={state} result={result} />}
+      </main>
+      {saving && <SaveDialog state={state} onClose={() => setSaving(false)} />}
+    </div>
+  );
+}
+
+const title = (d: string) => d.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+function TabButton(props: { tab: Tab; cur: Tab; set: (t: Tab) => void; children: React.ReactNode }) {
+  return <button className={props.tab === props.cur ? "tab active" : "tab"} onClick={() => props.set(props.tab)}>{props.children}</button>;
+}
+
+function StartTab(props: { onLoad: (s: AppState) => void; setError: (e: string | null) => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [password, setPassword] = useState("");
+  const [opening, setOpening] = useState(false);
+  async function open() {
+    if (!file) return;
+    setOpening(true);
+    try {
+      const { state } = await openAero(await file.text(), password);
+      props.onLoad(AppState.parse(state));
+      props.setError(null);
+    } catch (e) {
+      props.setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <div className="start">
+      <section className="panel">
+        <h2>Start</h2>
+        <div className="row">
+          <button className="primary" onClick={() => props.onLoad(southlakeAppState())}>Open Southlake Regional (dummy airport)</button>
+          <button onClick={() => props.onLoad(emptyState())}>Start an empty model</button>
+        </div>
+      </section>
+      <section className="panel">
+        <h2>Open a saved model</h2>
+        <div className="row">
+          <input type="file" accept=".aero" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <button disabled={!file || !password || opening} onClick={() => void open()}>{opening ? "Opening…" : "Open"}</button>
+        </div>
+      </section>
+      <section className="panel">
+        <h2>Templates</h2>
+        <p className="hint">Southlake Regional's files, to copy the layout of. Replace the rows with your own and upload them on the Data tab.</p>
+        <ul className="templates">
+          <li><a href={templateXlsxUrl} download="southlake-templates.xlsx">All templates (xlsx, one sheet per dataset)</a></li>
+          {Object.entries(southlakeCsvUrls).sort().map(([path, url]) => {
+            const name = path.split("/").pop()!;
+            return <li key={name}><a href={url} download={name}>{name}</a></li>;
+          })}
+        </ul>
+      </section>
+      <section className="panel">
+        <h2>Your data stays on this computer</h2>
+        <p className="hint">Files are read and calculated in this browser. Nothing is uploaded to a server. Saved models are encrypted with your password, which cannot be recovered if lost.</p>
+      </section>
+    </div>
+  );
+}
+
+function SettingsTab(props: { state: AppState; apply: (e: Edit) => void }) {
+  const s = props.state.settings;
+  const num = (key: string, label: string, min: number, max: number) => (
+    <label key={key}>
+      {label}
+      <input type="number" min={min} max={max} value={Number(s[key] ?? "")} onChange={(e) => e.target.value && props.apply({ kind: "setSetting", key, value: Number(e.target.value) })} />
+    </label>
+  );
+  return (
+    <section className="panel settings">
+      <h2>Settings</h2>
+      {num("yearEndMonth", "Financial year ends in month (1 to 12)", 1, 12)}
+      {num("firstFY", "First financial year", 1990, 2100)}
+      {num("lastFY", "Last financial year", 1990, 2100)}
+    </section>
+  );
+}
+
+function AuditTab(props: { state: AppState; result: ReturnType<typeof useEngine>["result"] }) {
+  const { state, result } = props;
+  return (
+    <div className="audit">
+      <section className="panel">
+        <h2>Last calculation</h2>
+        {result && (
+          <ul>
+            <li>Took {result.ms.toFixed(1)} ms</li>
+            <li>Recalculated: {result.report.ran.join(", ") || "nothing"}</li>
+            <li>Reused unchanged: {result.report.reused.join(", ") || "nothing"}</li>
+            {Object.entries(result.report.errors).map(([n, m]) => <li key={n} className="issue error">{n}: {m}</li>)}
+          </ul>
+        )}
+      </section>
+      <section className="panel">
+        <h2>Edit log ({state.log.length})</h2>
+        <table className="numbers">
+          <thead><tr><th>Time</th><th>Change</th></tr></thead>
+          <tbody>
+            {[...state.log].reverse().map((l, i) => (
+              <tr key={i}><td>{l.at.replace("T", " ").slice(0, 19)}</td><td>{describe(l.edit)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
+
+function describe(e: Edit): string {
+  switch (e.kind) {
+    case "addSource": return `Added dataset ${e.dataset} from ${e.source.fileName}`;
+    case "removeSource": return `Removed dataset ${e.dataset}`;
+    case "setMarking": return `Changed columns or hierarchies of ${e.dataset}`;
+    case "setCell": return `${e.dataset}: row ${e.row + 1}, column ${e.col + 1} set to "${e.value}"`;
+    case "addRow": return `${e.dataset}: added a row`;
+    case "deleteRow": return `${e.dataset}: deleted row ${e.row + 1}`;
+    case "setSetting": return `Setting ${e.key} = ${String(e.value)}`;
+    case "saveChart": return `Saved chart "${e.chart.title}"`;
+    case "removeChart": return `Removed a chart`;
+  }
+}
+
+function SaveDialog(props: { state: AppState; onClose: () => void }) {
+  const [p1, setP1] = useState("");
+  const [p2, setP2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function save() {
+    setBusy(true);
+    try {
+      const text = await saveAero(props.state, p1, ENGINE_VERSION);
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${props.state.name.replace(/[^\w -]+/g, "").trim() || "model"}.aero`;
+      a.click();
+      URL.revokeObjectURL(url);
+      props.onClose();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="modal-back" onClick={props.onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h2>Save as .aero</h2>
+        <p className="hint">The file holds your data, column choices, hierarchies, settings, charts and the edit log, encrypted with this password. A lost password cannot be recovered.</p>
+        <input type="password" placeholder="Password (8 or more characters)" value={p1} onChange={(e) => setP1(e.target.value)} />
+        <input type="password" placeholder="Repeat password" value={p2} onChange={(e) => setP2(e.target.value)} />
+        {err && <div className="issue error">{err}</div>}
+        <div className="row">
+          <button className="primary" disabled={busy || p1.length < 8 || p1 !== p2} onClick={() => void save()}>{busy ? "Encrypting…" : "Save"}</button>
+          <button onClick={props.onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}

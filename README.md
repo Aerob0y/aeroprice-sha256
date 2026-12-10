@@ -3,9 +3,17 @@
 Airport aeronautical pricing that runs entirely in the browser. Client data is read from files on the user's
 machine, calculated there, and saved back as an encrypted file. Nothing about a client's data is sent to a server.
 
-Status: **step 2 of 10**. The engine core, two starter calculation nodes, the CSV reader, column marking,
-hierarchies, inherited versions and the Southlake Regional dummy airport work and are tested. There is no user
-interface yet. See [STATUS.md](STATUS.md) and the [product plan](docs/overview.md).
+Status: **step 3**. A working app for inputs: upload, column marking, hierarchies, inherited versions, input charts
+with drill-down, and encrypted save and open. No pricing yet. See [STATUS.md](STATUS.md) and the [product plan](docs/overview.md).
+
+## Run the app
+
+```
+npm install
+npm run dev         # then open the address it prints, usually http://localhost:5173
+```
+
+`npm run build` makes a static copy in `dist/` that can be hosted anywhere.
 
 ## Run the checks
 
