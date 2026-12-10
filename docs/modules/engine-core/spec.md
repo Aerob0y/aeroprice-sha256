@@ -14,3 +14,6 @@
 - **ENG-012** The engine SHALL report each node to an optional callback as soon as that node is done, in run (dependency) order, with its status and, when it has one, its result. Test: `tests/engineRun.test.ts`.
 - **ENG-013** The engine worker SHALL post each node's result as soon as it is done and then a done message with the run report, so the app can show a result before the rest of the model finishes. Test: `tests/engineRun.test.ts`.
 - **ENG-014** A newer request to the engine worker SHALL stop the run in progress at its next node boundary; the stopped run SHALL post nothing more, and the app SHALL ignore messages from any run but the newest. Test: `tests/engineRun.test.ts`.
+- **ENG-015** The engine SHALL run the model on a named mix (a base version, with chosen datasets taken from other versions, contract `RunMix`) and SHALL return each node's result labelled with the mix: the mix's label (by default "Board + traffic from High pax") in place of the version. Test: `tests/engineMix.test.ts`.
+- **ENG-016** A mix that takes every dataset from one version SHALL give exactly that version's results of a normal run, labelled with the version's own name. Test: `tests/engineMix.test.ts`.
+- **ENG-017** A mix SHALL be refused if it names an unknown version, or takes a dataset that is not loaded or has no versions. Test: `tests/engineMix.test.ts`.

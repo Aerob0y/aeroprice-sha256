@@ -11,6 +11,7 @@
 - **CALC-VER-004** Rows with the same key within one version SHALL be added together before inheritance is applied. Test: `tests/versions.test.ts`.
 - **CALC-VER-005** A blank date SHALL be a key value of its own: an undated row is replaced only by an undated row. Test: `tests/versions.test.ts`.
 - **CALC-VER-006** Attribute columns SHALL NOT be part of the key and SHALL be taken from the row that wins; rows added together that disagree on an attribute SHALL be an error. Test: `tests/versions.test.ts`.
+- **CALC-VER-007** The state for a mix (contract `MixState`) SHALL hold each dataset with a `Version` column resolved, with inheritance, from the version the mix takes it from, every row tagged with the mix's label, and a versions list holding only that label with no parent; datasets without versions and the settings SHALL be unchanged. Test: `tests/engineMix.test.ts`.
 - **CALC-IN-001** There SHALL be one input node per dataset that has at least one fact column, named `input:<dataset>`. Test: `tests/app.test.ts`.
 - **CALC-IN-002** An input node SHALL resolve every listed version with inheritance (using the `versions` dataset if loaded, otherwise treating each version found as having no parent), convert dates to financial years, and add up rows by version, financial year and dimensions. Test: `tests/app.test.ts`.
 - **CALC-IN-003** Rows with a blank date SHALL be labelled "All years". Test: `tests/app.test.ts`.

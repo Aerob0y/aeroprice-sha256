@@ -46,3 +46,29 @@ run.
 
 On Southlake Regional (17 nodes; Node 22, 4-core container, median of 15) a full run takes about 150 ms and changing
 one opex amount, which reruns 4 nodes and reuses 13, about 62 ms.
+
+## Mixed runs
+
+`runMix(engine, state, mix, mixState)` (`src/engine/mix.ts`) prices a mix: a base version, with chosen datasets taken
+from other versions (contract `RunMix` in `src/contracts/run.ts`), for example `{ base: "Board", from: { traffic:
+"High pax" } }`. It is what the price bridge (C05), capex against passengers (C06) and options side by side (C22)
+are built on.
+
+The engine holds no version logic. The caller passes the calculation module's `mixState` (contract `MixState`), which
+turns the state into one with a single version named after the mix: each versioned dataset is resolved, with
+inheritance, from the version the mix takes it from, and the versions list holds the label alone. The engine then runs
+that state like any other, so every result row carries the mix's label in place of the version.
+
+Choices made:
+
+- The label is the base, then `<dataset> from <version>` for each dataset taken from elsewhere, in dataset-name
+  order ("Board + traffic from High pax"); a `label` in the request overrides it. A `from` entry equal to the base is
+  left out of the label, so a mix of only Board is labelled "Board" and its results equal Board's rows of a normal run
+  exactly, Version column included.
+- A mix is by dataset, not by setting. Settings (including the per-dataset `trafficVersion`-style settings) are passed
+  through unchanged; an option that is a setting (C22) is run as a normal state with that setting changed.
+- Datasets with no `Version` column (assets, asset classes, charges) are the same in every version and are kept as
+  they are; naming one in `from` is an error, as is an unknown version or dataset.
+- A mixed run computes one version only, so it costs about one version's share of a full run. Give each mix its own
+  `Engine` to keep its cache between runs; reusing one engine gives the same results but reruns more nodes.
+- No UI or worker hook yet: the charts that need mixes (#46 onwards) will add the worker request they need.
