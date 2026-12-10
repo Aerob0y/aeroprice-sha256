@@ -5,8 +5,10 @@
  *
  *   Requirement  = building-block revenue requirement of the charge's end point
  *                  (Recovers) x the charge's Share ($000)
- *   Price index  = 1 in the first year; then x (1 + CPI) each year ("CPI"),
- *                  or 1 throughout ("Flat") (setting priceEscalation)
+ *   Price index  = 1 in the first year; then x (1 + CPI) x (1 + tilt) each year
+ *                  ("CPI"), or x (1 + tilt) each year ("Flat") (setting priceEscalation)
+ *   Tilt         = parameter "Tilt: <charge>", else "Tilt", else 0, for the
+ *                  version and year (so a child version can change only the tilt)
  *   Discount     = 1 / (1 + WACC)^(discount years), WACC of the period's first year
  *   First price  = 1000 x PV(requirement) / PV(volume x index)   ($ per unit of basis)
  *   Price        = first price x index;  Revenue = price x volume / 1000 ($000)
@@ -16,7 +18,7 @@
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
 import { Decimal } from "../decimal.js";
-import { parameterLookup } from "../parameters.js";
+import { parameterLookup, type Parameters } from "../parameters.js";
 import { stringSetting } from "../settings.js";
 import { BUILDING_BLOCKS } from "./buildingBlocks.js";
 import { CHARGE_VOLUMES } from "./chargeVolumes.js";
@@ -51,9 +53,14 @@ export function chargeShares(charges: Table): Map<string, Decimal> {
   return out;
 }
 
+/** The tilt of a charge's price path in a version and year: "Tilt: <charge>", else "Tilt", else 0. */
+export function chargeTilt(params: Parameters, version: string, fy: string, charge: string): Decimal {
+  return params.get(version, fy, `Tilt: ${charge}`) ?? params.get(version, fy, "Tilt") ?? ZERO;
+}
+
 export const pricesNode: CalcNode = {
   id: PRICES,
-  version: 1,
+  version: 2,
   reads: {
     datasets: ["charges"],
     settings: ["priceEscalation"],
@@ -80,15 +87,20 @@ export const pricesNode: CalcNode = {
     for (const version of params.versions) {
       for (const [period, years] of periods) {
         const wacc = params.need(version, years[0]!.fy, "WACC");
-        let index = ONE;
-        const timing = years.map((y, i) => {
-          if (i > 0 && escalation === "CPI") index = index.times(ONE.plus(params.need(version, y.fy, "CPI")));
-          return { ...y, index, discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)) };
-        });
+        const timing = years.map((y, i) => ({
+          ...y,
+          cpi: i > 0 && escalation === "CPI" ? params.need(version, y.fy, "CPI") : ZERO,
+          discount: ONE.dividedBy(ONE.plus(wacc).pow(y.discountYears)),
+        }));
         for (const c of charges) {
           const charge = String(c.Charge);
           const share = shares.get(charge)!;
-          const lines = timing.map((t) => ({
+          let index = ONE;
+          const lines = timing.map((t, i) => {
+            const tilt = chargeTilt(params, version, t.fy, charge);
+            if (i > 0) index = index.times(ONE.plus(t.cpi)).times(ONE.plus(tilt));
+            return { ...t, index, tilt };
+          }).map((t) => ({
             ...t,
             req: (requirement.get(JSON.stringify([version, t.fy, String(c.Recovers)])) ?? ZERO).times(share),
             vol: volume.get(JSON.stringify([version, t.fy, charge])) ?? ZERO,
@@ -111,6 +123,7 @@ export const pricesNode: CalcNode = {
               "Revenue requirement": l.req.toString(),
               Volume: l.vol.toString(),
               "Price index": l.index.toString(),
+              Tilt: l.tilt.toString(),
               "Discount factor": l.discount.toString(),
             });
           }
@@ -131,6 +144,7 @@ export const pricesNode: CalcNode = {
         { name: "Revenue requirement", role: "fact", type: "decimal", unit: "$000" },
         { name: "Volume", role: "fact", type: "decimal", unit: "by basis" },
         { name: "Price index", role: "fact", type: "decimal", unit: "index" },
+        { name: "Tilt", role: "fact", type: "decimal", unit: "rate" },
         { name: "Discount factor", role: "fact", type: "decimal", unit: "factor" },
       ],
       rows,
