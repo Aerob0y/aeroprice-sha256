@@ -16,7 +16,8 @@
     "allocated:capex": "1f439520b94a709f7d9fcfc3564f67cad2015925384d149d070bf33eecb3578c",
     "allocated:opex": "869c0b8f897a523ea5404d0c86503d7b4c9449f26b9bfa601e9279c6a1e550b1",
     "building_blocks": "bdbb9c9ec8f976b89ac0b0f701448d7b1ef994316400bf56f1f20975c4d3cdc0",
-    "prices": "82b185f08ffb4af92e22f8ed35ae8b1fcfa721abbc346f340ba8d63e14a1548d"
+    "prices": "82b185f08ffb4af92e22f8ed35ae8b1fcfa721abbc346f340ba8d63e14a1548d",
+    "confirmation": "9fb93007a408d5b1975a762bffa288b6ce58b9c949a3a65454b7aaa3b0a0de42"
   },
   "sample": {
     "version": "Base",

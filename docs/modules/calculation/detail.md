@@ -76,3 +76,34 @@ can be compared side by side: a child version holds only its tilt rows and inher
 A dated row applies to that financial year's step (the first year of a period has no step, so its tilt is unused);
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
+
+## Confirmation: IRR equals the WACC
+
+`confirmation` proves each priced version: over each pricing period and for each end point a charge recovers, an
+investor who pays the opening asset value, receives each year's revenue less opex, tax and capex, and is left with the
+closing asset value, earns exactly the WACC. With transfers (below), the check is
+
+```
+PV(revenue - opex - tax - additions + disposals) + PV(closing value, last year) - PV(transfers) = opening value
+```
+
+Choices made (for Michael to confirm):
+
+- **Timing.** The check takes each year's cash flow and closing value at the end of its year in the period, and the
+  opening value at the start of the period, discounting at the WACC of the period's first year as `prices` does. That
+  is the timing the building blocks assume: they give a full year's return (WACC x opening value) whatever
+  `cashFlowTiming` says. A second column, "Difference at cash-flow timing", repeats the check with each year's cash at
+  its `periods` discount years (mid-year for Southlake), the earlier engine's convention (opening at the period start,
+  closing at year end, flows mid-year). On Southlake mid-year that difference is not zero (a few hundred $000 per end
+  point): the building blocks would need a timing adjustment for the IRR to equal the WACC on mid-year cash. Note
+  also that with one WACC per period, `cashFlowTiming` does not change prices at all today, because the same shift
+  applies to revenue and requirement.
+- **Transfers.** When allocation shares change between years (Southlake's Floorplate split changes in FY2030), an
+  end point's opening value differs from its closing value the year before. The difference is treated as capital
+  moved in at the start of the year; it nets to zero across end points.
+- **Disposals** leave at book value and count as cash received at the end of the year.
+- **Simplifications the check relies on:** capex earns no return before it is commissioned (additions are the cash
+  outflow, in the commissioning year; no WIP return); tax is the building-block tax (tax depreciation equals book
+  depreciation, no losses carried forward); one WACC per period (a WACC that changes within a period makes the check
+  fail, as it should).
+- A row passes when the difference is within 1e-20 $000; actual Southlake differences are around 1e-29.
