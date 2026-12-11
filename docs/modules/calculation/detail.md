@@ -109,8 +109,8 @@ off (or back on) by pool, version and year, in the same way as price tilts:
 - no row means 1 (revalue); a dated row applies to that year only and wins over an undated one.
 
 So a child version can run development-charge assets on an unindexed RAB by holding one row. CPI must be given for
-every model year of a version that has revalued lines; a missing year stops the run with an error instead of
-quietly giving no revaluation.
+every model year of a version that has revalued lines, up to its last dated CPI (later years hold that rate, see
+below); a year missing between dated rows stops the run with an error instead of quietly giving no revaluation.
 
 Choice made: the switch is by **pool**, the Pool attribute each asset and capex line starts in, not by end point.
 The roll-forward runs per line before allocation, and an end point usually receives parts of several pools, so a
@@ -151,3 +151,159 @@ Choices made:
   FY2031, makes growth undefined). Asking for it stops the run with "not built yet".
 - aeroprice has one asset book, so the profile changes the pricing RAB, and also tax depreciation (which equals
   regulatory depreciation in aeroprice today).
+## Development charges (levies)
+
+A development levy recovers one project through its own charge. In aeroprice it is an ordinary charge with an end
+point of its own and four optional columns in `charges.csv`:
+
+| Column | Meaning | Blank means |
+| --- | --- | --- |
+| `Periods` | Its own pricing periods, written like `pricingPeriods` (e.g. `BDL1: FY2027-FY2032`). They can start before the global periods (in a past year of the model) and be long. | The global `pricingPeriods` |
+| `First charge year` | First year the levy is charged (`FY2029`). Before it the price index is 0; in it, 1. | The first year of each period |
+| `Profile` | `Fare index` (CPI and tilt, reset to 1 at each period start) or `Asset growth` | `Fare index` |
+| `Hold on zero` | `Y`: under Asset growth, hold the ratio at 1 when last year's gross value is zero | An error in that case |
+
+**Asset growth.** After the first charge year, index = last year's x (opening gross asset value this year / last
+year's) x (1 + CPI) x (1 + tilt), and it never resets at a new period, so the levy steps up in the year after capex
+in its pool is commissioned and carries that level into later periods. Each period's level is still solved so that
+PV revenue = PV requirement over that period, discounted from the period's own start with the WACC of its first year.
+
+**Gross asset value** is new in the asset roll (`Opening gross`): the cost in service at the start of the year (an
+existing asset's Cost, or its opening book value if Cost is blank; capex from the year after commissioning), plus
+revaluations to date, until disposal. A fully depreciated asset still counts.
+
+Tilts are per charge already (`Tilt: <charge>` parameters, by version), so a levy's tilt needs nothing new.
+
+Southlake: the **Baggage development levy** recovers a baggage system replacement (stage A commissioned in FY2028,
+stage B in FY2030) in its own pool, `Baggage levy`, which has no allocator rows and so is its own end point. It is
+charged on every passenger over `BDL1: FY2027-FY2032` from FY2029, on Asset growth, holding on zero.
+
+Choices made (for Michael to confirm):
+
+- The profile uses the **opening** gross value, so it steps in the year after commissioning (when the asset is first
+  in service for a full year), not in the commissioning year.
+- A zero gross value without `Hold on zero` is an error, not an index of 0, so a levy cannot silently stop.
+- Inflation in the profile is CPI with `priceEscalation` "CPI" and none with "Flat", as for the fare index; a tilt
+  applies on top.
+- Periods may start before the global ones but must sit inside the model years: years before the first model year
+  have no data. Locking past years at their charged price (the implicit wash-up) is a separate issue; here past years
+  in the period are priced like any other.
+
+## Weighted charges, published charges and the unpriced sink
+
+**Fixed weights.** Give charges that recover the same end point a `Weight` in `charges.csv` and they are priced
+together on one weighted unit: weighted volume = sum of volume x weight over the group, one price per weighted unit
+is solved so that PV revenue = PV of the end point's requirement (times the group's share), and each charge's price
+is that unit price x its weight. So with a jet passenger weighted 1.5 and a turboprop passenger 1, the jet price is
+exactly 1.5 times the turboprop price in every year. Charges without a Weight are priced on their own as before.
+
+**Published charges.** The optional `published_charges` dataset (`Published charge`, `Charge`: one row per
+component) builds the charge an airline sees from priced charges of the same basis, e.g. a domestic jet passenger
+pays the domestic jet passenger charge plus the baggage development levy. The `published_charges` result sums the
+component prices by version and year. Southlake publishes three passenger charges, each with the baggage levy.
+
+**Unpriced sink.** An end point that no charge recovers, such as Southlake's `Commercial` (the non-aeronautical
+till), stays in the building blocks so every dollar lands somewhere and totals reconcile, but it is never priced on
+dummy units and never appears in prices or published charges.
+
+Choices made (for Michael to confirm):
+
+- All weighted charges recovering one end point form one group; there is no separate group name. Their shares add
+  up to the group's share (blank on all of them means 1 when the group alone recovers the end point).
+- Members must share Basis, Periods, First charge year, Profile, Hold on zero and tilt (otherwise the ratio would
+  drift), and this is checked rather than assumed.
+- Each member's `Revenue requirement` row is its part of the group's requirement by weighted volume that year (split
+  evenly in a year with no volume), so a member's PV revenue need not equal its own requirement row; the group's does.
+- A published charge is shown for every year any component is priced; a component outside its own periods adds 0
+  (Southlake FY2027 shows the levy alone, at 0). Components must share a basis: per-passenger and per-tonne prices
+  are not added.
+- `prices` keeps its columns (no Weight column), so Southlake results and hashes do not move; Southlake's charges keep
+  a blank Weight.
+
+## Opex after the input years, CPI and horizon warnings
+
+**Opex forecast.** `opex_forecast` sits between `input:opex` and `allocated:opex`. For each priced version (one with a
+WACC) it fills the blank years of each opex line, from a start year to the model end, by its pool's method:
+
+| Method | Blank year = | |
+| --- | --- | --- |
+| `pax_cpi` | last year x (1 + passenger growth) x (1 + CPI) | default |
+| `cpi` | last year x (1 + CPI) | |
+| `flat` | last year | |
+| `manual` | nothing (zero until rows are supplied) | |
+
+The optional `opex_forecast` dataset (Pool, From, Method) sets each pool's method and start year; a blank From, or a
+pool not listed, starts the year after the version's last year with any opex, so lines that ended earlier stay ended.
+Passenger growth is the version's total passengers this year over last year. Southlake lists its five pools
+(airfield and terminal services on pax x CPI, floorplate and corporate on CPI, commercial flat); its opex already
+runs to the model end, so nothing is added and results do not move.
+
+**CPI after the CPI rows end** holds the latest dated rate (an undated CPI, if given, still wins), for revaluation,
+price escalation and the opex forecast alike. Before, a missing CPI was an error. Only years after the last dated
+CPI are held: a year missing between two dated rows is still an error (CALC-AST-008).
+
+**Horizon warnings.** `horizon_checks` gives warnings, not errors, shown in the run report: a pricing period
+(global or a charge's own) that runs past `lastFY` is truncated at `lastFY` and named; and a priced version whose
+asset roll-forward or opex stops before the last priced year is named. The engine copies any result column called
+`Warning` into the run report (ENG-018), so other checks can be added the same way.
+
+Choices made (for Michael to confirm):
+
+- The forecast runs only for priced versions (with a WACC): Actuals stops at its last actual year.
+- A truncated period used to be an error; it is now priced on its first years with a warning, as the issue asks. A
+  period that starts outside the model years is still an error.
+- `manual` adds no rows (zero), so a pool left on manual shows up as an opex horizon warning if nothing is supplied.
+- `pax_cpi` needs passengers in both years and stops with an error otherwise (for example past the end of the
+  traffic forecast), rather than assuming zero growth.
+- "Stops" means no row at all at or after the last priced year; a row of zero still counts as present.
+
+## Other revenue
+
+Some regulated revenue is not from a priced charge: airline leases and agency rental in the terminal, GA parking and
+hangar fees, and so on. The optional `other_revenue` dataset holds those lines (Version, Date, Group, Line, Pool,
+Amount in $000). Like opex, each line starts in a Pool and is spread along the allocation routes as
+`allocated:other_revenue`, so it lands on the same end points as the costs it helps pay for.
+
+Building blocks net it off **before tax**: requirement = opex + depreciation - revaluation + return + tax - other
+revenue. Tax is unchanged, because the till still earns the full requirement (charges plus other revenue) and so has
+the same taxable income; other revenue is in the tax base. Equivalently the after-tax requirement falls by other
+revenue x (1 - tax rate). The building blocks show it as a negative "Other revenue" part, beside revaluation. `prices`
+shows each charge's share (by the charge's Share of its end point) as "Other revenue", so Revenue + Other revenue is
+the confirmation revenue. In "days" timing it arrives on the revenue dates.
+
+Choices made (for Michael to confirm):
+
+- Other revenue is a separate dataset rather than rows in `opex` with a negative sign, so its lines stay visible and
+  it can be told apart from cost recharges (Southlake's utilities recharge stays a negative opex line).
+- Each line must not also be priced as a charge (the pricing-mechanics pitfall): Southlake's GA line is parking and
+  hangar fees, not landings, which stay priced charges.
+- Other revenue larger than an end point's costs gives a negative requirement and price; this is not stopped.
+
+## Cash-flow timing by days (disclosure template)
+
+`cashFlowTiming` "days" prices on the Commerce Commission information-disclosure pricing template's timing, so the
+IRR the template reports equals the WACC. Revenue arrives `revenueDaysBeforeYearEnd` days before each year end
+(template default 148) and expenditure `expenditureDaysBeforeYearEnd` days before (default 182); the opening value
+sits on the period's first day and the closing value on its last day. Time is days elapsed / 365 from the period's
+first day, as Excel XIRR counts it, so a year holding 29 February is 366/365 long. Dates are ISO text turned into day
+numbers by whole-number arithmetic; no Date objects.
+
+In this mode the requirement is valued in **cash-flow form**, not as a sum of building blocks: for each charge, its
+share of the end point's opening value (day 0), each later year's opening less the previous closing (an allocation
+transfer, zero when shares do not change), additions (closing - opening - revaluation + depreciation, so net of
+disposals), opex and tax on the expenditure dates, less the closing value on the last day. The first price is the PV
+of those flows over the PV of volume x price index on the revenue dates. Tax is the building-block tax (CALC-BB-001),
+paid on the expenditure dates; it is not recomputed on the priced revenue.
+
+Choices made (for Michael to confirm):
+
+- **The building-block form is kept for "mid-year" and "end-year"**, so Southlake results do not move. In that form
+  every flow (revenue and requirement) is discounted by the same years, so mid-year and end-year give **identical
+  prices**: the setting only shifts both sides by half a year. The building-block requirement is exactly the
+  cash-flow form with everything at year end (capex too). So "days" with 182/182 is not within rounding of today's
+  mid-year price; it is within rounding (0.05%) of the cash-flow form at exact half-year times, which is what the
+  test checks. On Southlake (Base, FY2028) 182/182 moves terminal charges up about 2.4% (mid-year capex for the
+  terminal expansion earns nothing until the year end) and airfield charges down about 0.6%; 148/182 adds a further
+  0.7% to every charge. Moving mid-year itself to the cash-flow form would change Southlake results, so it is left as a
+  decision.
+- The WACC of the period's first year discounts the whole period, as in the other modes.

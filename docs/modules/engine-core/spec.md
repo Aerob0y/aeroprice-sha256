@@ -17,3 +17,4 @@
 - **ENG-015** The engine SHALL run the model on a named mix (a base version, with chosen datasets taken from other versions, contract `RunMix`) and SHALL return each node's result labelled with the mix: the mix's label (by default "Board + traffic from High pax") in place of the version. Test: `tests/engineMix.test.ts`.
 - **ENG-016** A mix that takes every dataset from one version SHALL give exactly that version's results of a normal run, labelled with the version's own name. Test: `tests/engineMix.test.ts`.
 - **ENG-017** A mix SHALL be refused if it names an unknown version, or takes a dataset that is not loaded or has no versions. Test: `tests/engineMix.test.ts`.
+- **ENG-018** When a node's result (run or reused) has a column named `Warning`, the engine SHALL copy its non-blank values into the run report's `warnings` under that node's id; nodes without warnings SHALL be left out. Test: `tests/engine.test.ts`.

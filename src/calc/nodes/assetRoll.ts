@@ -20,6 +20,10 @@
  *     Method "None" or no life: not depreciated.
  *   - An asset with a disposal date leaves at the end of that year at its
  *     remaining value (shown as Disposals).
+ *   - Opening gross: the gross value in service at the start of the year: an existing
+ *     asset's Cost (its opening book value if Cost is blank), capex from the year after
+ *     it is commissioned, plus revaluations to date; a disposed asset leaves after its
+ *     disposal year. Used by development-charge price profiles (CALC-PRC-009).
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
@@ -47,6 +51,8 @@ interface Line {
   assetClass: string;
   pool: string | null;
   opening: Decimal;
+  /** Gross value at the start of the first model year (existing assets). */
+  gross: Decimal;
   /** Remaining life at the start of `lifeFrom`; null = not depreciated. */
   life: number | null;
   /** First financial year depreciated. */
@@ -75,7 +81,7 @@ const dec = (v: unknown) => (v === null || v === undefined || v === "" ? ZERO : 
 
 export const assetRollNode: CalcNode = {
   id: ASSET_ROLL,
-  version: 4,
+  version: 5,
   reads: {
     datasets: [],
     settings: ["firstFY", "lastFY", "yearEndMonth", "firstYearDepreciation"],
@@ -124,6 +130,7 @@ export const assetRollNode: CalcNode = {
         assetClass: String(a["Asset class"]),
         pool: a.Pool === null || a.Pool === undefined ? null : String(a.Pool),
         opening: dec(a["Opening book value"]),
+        gross: a.Cost === null || a.Cost === undefined || a.Cost === "" ? dec(a["Opening book value"]) : dec(a.Cost),
         life: c.depreciates && remaining !== null && remaining !== undefined ? Number(remaining) : null,
         lifeFrom: first,
         firstFraction: ONE,
@@ -152,6 +159,7 @@ export const assetRollNode: CalcNode = {
         assetClass: String(r["Asset class"]),
         pool: r.Pool === null || r.Pool === undefined ? null : String(r.Pool),
         opening: ZERO,
+        gross: ZERO,
         life: c.depreciates ? c.life : null,
         lifeFrom: convention === "next-year" ? when + 1 : when,
         firstFraction: convention === "half-year" ? HALF : ONE,
@@ -182,6 +190,7 @@ export const assetRollNode: CalcNode = {
         // A charge fixed in its first year (recut never): the charge a year and its index since then.
         let fixed: { charge: Decimal; index: Decimal } | null = null;
         const inScope = opts.profile !== "Straight" && (l.source === "Capital plan" || opts.existing);
+        let gross = l.gross;
         for (let fy = first; fy <= last; fy++) {
           if (l.disposedIn !== null && fy > l.disposedIn) break;
           const additions = fy === l.addedIn ? l.added : ZERO;
@@ -221,7 +230,7 @@ export const assetRollNode: CalcNode = {
           let slClosing = slOpening.plus(additions).plus(slRevaluation).minus(slDepreciation);
           if (fy === l.disposedIn) slClosing = ZERO;
           const carried = closing.minus(slClosing);
-          if (!(opening.isZero() && additions.isZero() && closing.isZero() && disposals.isZero() && carried.isZero())) {
+          if (!(opening.isZero() && additions.isZero() && closing.isZero() && disposals.isZero() && carried.isZero() && gross.isZero())) {
             rows.push({
               Version: version,
               FY: fyLabel(fy),
@@ -237,10 +246,12 @@ export const assetRollNode: CalcNode = {
               Disposals: disposals.toString(),
               Closing: closing.toString(),
               "Carried forward": carried.toString(),
+              "Opening gross": gross.toString(),
             });
           }
           opening = closing;
           slOpening = slClosing;
+          gross = gross.plus(additions).plus(revaluation);
         }
       }
     }
@@ -262,6 +273,7 @@ export const assetRollNode: CalcNode = {
         money("Depreciation"),
         money("Disposals"),
         money("Carried forward"),
+        money("Opening gross"),
       ],
       rows,
       hierarchies: [{ name: "Asset classes", levels: ["Class group", "Asset class"] }],

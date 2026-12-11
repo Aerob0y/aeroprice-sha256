@@ -11,9 +11,9 @@ export interface TabSection {
 }
 
 /** Inputs in the order a user thinks about them: traffic first, then costs, assets, then rates and shares. */
-const INPUT_ORDER = ["traffic", "opex", "capex", "assets", "asset_classes", "parameters", "allocators"];
+const INPUT_ORDER = ["traffic", "opex", "capex", "assets", "asset_classes", "parameters", "allocators", "other_revenue"];
 /** Allocation: where costs go, and the volumes they are charged on. */
-const ALLOCATION_ORDER = ["allocation", "allocated:opex", "allocated:capex", "charge_volumes"];
+const ALLOCATION_ORDER = ["allocation", "opex_forecast", "allocated:opex", "allocated:capex", "allocated:other_revenue", "charge_volumes"];
 /**
  * Pricing: the asset base, the building blocks and the price, in the order they flow. Result nodes not named
  * anywhere (new ones, e.g. from the pricing and chart lanes) go here, after these, in name order.
@@ -24,6 +24,8 @@ const PRICING_ORDER = [
   "building_blocks",
   "periods",
   "prices",
+  "published_charges",
+  "horizon_checks",
   "price_build_up",
   "average_price",
   "price_path",

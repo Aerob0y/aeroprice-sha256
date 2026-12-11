@@ -1,0 +1,22 @@
+Version,Date,Group,Line,Pool,Amount
+Actuals,2025-07-01,Terminal,Airline leases,Specified Terminal,450.0
+Base,2026-07-01,Terminal,Airline leases,Specified Terminal,461.2
+Base,2027-07-01,Terminal,Airline leases,Specified Terminal,472.8
+Base,2028-07-01,Terminal,Airline leases,Specified Terminal,484.6
+Base,2029-07-01,Terminal,Airline leases,Specified Terminal,496.7
+Base,2030-07-01,Terminal,Airline leases,Specified Terminal,509.1
+Base,2031-07-01,Terminal,Airline leases,Specified Terminal,521.9
+Actuals,2025-07-01,Terminal,Agency rental,Specified Terminal,120.0
+Base,2026-07-01,Terminal,Agency rental,Specified Terminal,123.0
+Base,2027-07-01,Terminal,Agency rental,Specified Terminal,126.1
+Base,2028-07-01,Terminal,Agency rental,Specified Terminal,129.2
+Base,2029-07-01,Terminal,Agency rental,Specified Terminal,132.5
+Base,2030-07-01,Terminal,Agency rental,Specified Terminal,135.8
+Base,2031-07-01,Terminal,Agency rental,Specified Terminal,139.2
+Actuals,2025-07-01,General aviation,GA parking and hangar fees,General aviation,60.0
+Base,2026-07-01,General aviation,GA parking and hangar fees,General aviation,61.5
+Base,2027-07-01,General aviation,GA parking and hangar fees,General aviation,63.0
+Base,2028-07-01,General aviation,GA parking and hangar fees,General aviation,64.6
+Base,2029-07-01,General aviation,GA parking and hangar fees,General aviation,66.2
+Base,2030-07-01,General aviation,GA parking and hangar fees,General aviation,67.9
+Base,2031-07-01,General aviation,GA parking and hangar fees,General aviation,69.6

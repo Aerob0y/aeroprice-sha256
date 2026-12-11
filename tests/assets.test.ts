@@ -42,7 +42,9 @@ function roll(opts: { assets?: Row[]; capex?: Row[]; params?: Table; settings?: 
     },
   }).rows;
 }
-const line = (rows: Table["rows"], asset: string) => rows.filter((r) => r.Asset === asset).map((r) => [r.FY, r.Opening, r.Additions, r.Depreciation, r.Closing]);
+/** Rows with a book value: a fully depreciated line keeps rows for its Opening gross (CALC-AST-013), left out here. */
+const booked = (r: Table["rows"][number]) => !(r.Opening === "0" && r.Additions === "0" && r.Closing === "0" && r.Disposals === "0");
+const line = (rows: Table["rows"], asset: string) => rows.filter((r) => r.Asset === asset && booked(r)).map((r) => [r.FY, r.Opening, r.Additions, r.Depreciation, r.Closing]);
 const sum = (rows: Table["rows"], col: string) => rows.reduce((s, r) => s.plus(d(r[col])), new Decimal(0));
 
 describe("first-year depreciation convention", () => {
@@ -153,8 +155,11 @@ describe("revaluation by pool", () => {
 describe("CPI across the horizon", () => {
   it("stops with an error naming the version and year when CPI is missing for a model year, instead of using 0 (covers CALC-AST-008)", () => {
     const land: Row = { "Asset ID": "L1", "Class group": "Land", "Asset class": "Land", Pool: "Airfield", "Opening book value": "1000", "Remaining life years": null, "Disposal date": null };
-    const gap = table("p", [{ Version: "Base", FY: "All years", Parameter: "WACC", Value: "0.08" }, ...cpi(2028, 2034).filter((r) => r.FY !== "FY2034")], ["Value"]);
-    expect(() => roll({ assets: [land], params: gap })).toThrow(/no CPI for Base, FY2034/);
+    const gap = table("p", [{ Version: "Base", FY: "All years", Parameter: "WACC", Value: "0.08" }, ...cpi(2028, 2034).filter((r) => r.FY !== "FY2031")], ["Value"]);
+    expect(() => roll({ assets: [land], params: gap })).toThrow(/no CPI for Base, FY2031/);
+    // After the last dated CPI the rate is held (CALC-PAR-002), so a missing last year is not an error.
+    const end = table("p", [{ Version: "Base", FY: "All years", Parameter: "WACC", Value: "0.08" }, ...cpi(2028, 2034).filter((r) => r.FY !== "FY2034")], ["Value"]);
+    expect(() => roll({ assets: [land], params: end })).not.toThrow();
     // A line that starts later (zero opening before) does not hide the gap either.
     const late = table("p", [{ Version: "Base", FY: "All years", Parameter: "WACC", Value: "0.08" }, ...cpi(2028, 2034).filter((r) => r.FY !== "FY2028")], ["Value"]);
     expect(() => roll({ capex: [capexRow("Land buy", "Land", "500", "2030-06-30", "Airfield", "Land")], params: late })).toThrow(/no CPI for Base, FY2028/);
@@ -163,9 +168,9 @@ describe("CPI across the horizon", () => {
 
     const state = southlakeState();
     const p = state.datasets.parameters!;
-    p.rows = p.rows.filter((r) => !(r.Parameter === "CPI" && String(r.Date).startsWith("2031")));
+    p.rows = p.rows.filter((r) => !(r.Parameter === "CPI" && String(r.Date).startsWith("2029")));
     const engine = new Engine(modelNodes(state.datasets));
-    expect(engine.run(state).errors[ASSET_ROLL]).toMatch(/no CPI for Base, FY2032/);
+    expect(engine.run(state).errors[ASSET_ROLL]).toMatch(/no CPI for Base, FY2030/);
   });
 });
 
@@ -192,7 +197,7 @@ describe("asset charge profiles", () => {
 
   it("tilts depreciation to grow by g a year, and gives straight line exactly at g = 0 (covers CALC-AST-010)", () => {
     const rows = roll({ capex, params: params([P("Asset profile: Tilted", "1"), P("Asset profile growth", "0.05")]) });
-    const dep = rows.filter((x) => x.Asset === "Overlay" && x.FY !== "FY2028").map((x) => d(x.Depreciation));
+    const dep = rows.filter((x) => x.Asset === "Overlay" && x.FY !== "FY2028" && booked(x)).map((x) => d(x.Depreciation));
     // Commission-style tilted depreciation: first year 400 g / ((1+g)^4 - 1), then x (1+g) a year.
     expect(dep[0]!.minus(d(400).times("0.05").dividedBy(d("1.05").pow(4).minus(1))).abs().lt("1e-25")).toBe(true);
     for (let i = 1; i < dep.length; i++) expect(dep[i]!.dividedBy(dep[i - 1]!).minus("1.05").abs().lt("1e-25")).toBe(true);

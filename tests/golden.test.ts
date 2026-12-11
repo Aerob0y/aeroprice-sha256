@@ -21,10 +21,12 @@ function runChain(state: ModelState) {
   return { nodes, engine, report };
 }
 
-/** Base prices per charge in the first pricing year: a readable check beside the hashes. */
+/** Base prices per charge in the first year every charge is priced: a readable check beside the hashes. */
 function priceSample(engine: Engine): Record<string, unknown> {
   const base = engine.result(PRICES).rows.filter((r) => r.Version === "Base");
-  const fy = base.map((r) => String(r.FY)).sort()[0]!;
+  const count = (fy: string) => base.filter((r) => String(r.FY) === fy).length;
+  const fys = [...new Set(base.map((r) => String(r.FY)))].sort();
+  const fy = fys.find((f) => count(f) === Math.max(...fys.map(count)))!;
   const prices: Record<string, string> = {};
   for (const r of base.filter((x) => String(x.FY) === fy)) prices[String(r.Charge)] = String(r.Price);
   return { version: "Base", fy, prices };

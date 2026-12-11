@@ -13,12 +13,15 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | `versions.csv` | Version > Parent | Actuals > Base > Board > Washup, with High pax and Tilt -2% as further children of Base |
 | `traffic.csv` | Market > Aircraft | Passengers, movements, MCTOW by airline, weight band and time band (peak, off-peak), FY2026 to FY2032 |
 | `opex.csv` | Division > Department > Cost centre | Operating costs by cost centre, with the allocation pool each starts in |
+| `other_revenue.csv` | Group > Line | Other regulated revenue that is not a priced charge (airline leases, agency rental, GA parking and hangar fees), with its pool; netted off what the charges recover |
+| `opex_forecast.csv` | | How each pool's opex is forecast after the input years (pax x CPI, CPI, flat or manual) and from which year |
 | `capex.csv` | Plan > Group > Stream > Project, and Class group > Asset class | Capital plan with pool and commissioning date |
 | `assets.csv` | Class group > Asset class | Opening asset register at 30 June 2026 |
 | `asset_classes.csv` | Class group > Asset class | ZQN's asset classes under six groups: life, method, revalued or not |
 | `allocators.csv` | From > To, any depth | Pools (Airfield, Floorplate, Terminal Services, Corporate, Commercial) through tills to end points such as Helicopters or Domestic Jet |
 | `parameters.csv` | | WACC, tax rate, CPI, price tilt |
-| `charges.csv` | | Eight charges: passenger by market, landing by weight band on MCTOW, a peak movement surcharge, GA and helicopter landings; each names the end point it recovers |
+| `charges.csv` | | Nine charges: passenger by market, landing by weight band on MCTOW, a peak movement surcharge, GA and helicopter landings, and a baggage development levy with its own period, first charge year and asset-growth profile; each names the end point it recovers (a Weight column, blank here, prices charges on one weighted unit) |
+| `published_charges.csv` | | Published passenger charges assembled from priced charges: each market's passenger charge plus the baggage development levy |
 
 ## Edge cases built in
 
@@ -51,3 +54,5 @@ The same data is in `templates/southlake-templates.xlsx`, one sheet per file.
 | Movements with no passengers | `traffic.csv`, general aviation and helicopters |
 | Traffic split by time band, and rows with no time band | `traffic.csv`, jets split peak and off-peak; turboprop and monthly actuals not |
 | A charge with blank attributes meaning "all" | `charges.csv`, International (all aircraft), landing by weight band |
+| An end point no charge recovers (the non-aeronautical sink) | `allocators.csv` Commercial |
+| A development levy on its own pool and period, starting part way through it | `charges.csv` Baggage development levy; `capex.csv` 1.4.01-1.4.02 in pool Baggage levy (no allocator rows) |

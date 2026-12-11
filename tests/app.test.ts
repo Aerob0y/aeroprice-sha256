@@ -28,7 +28,7 @@ function run() {
 describe("input nodes", () => {
   it("make one node per dataset with facts, and all run on Southlake (covers CALC-IN-001)", () => {
     const { engine, report } = run();
-    expect(engine.order).toEqual(["allocators", "asset_classes", "assets", "capex", "opex", "parameters", "traffic"].map(inputNodeId));
+    expect(engine.order).toEqual(["allocators", "asset_classes", "assets", "capex", "opex", "other_revenue", "parameters", "traffic"].map(inputNodeId));
     expect(report.errors).toEqual({});
   });
 
@@ -279,8 +279,8 @@ describe("tab bar", () => {
     const nodes = modelNodes(southlakeState().datasets).map((n) => n.id);
     const sections = tabSections(nodes);
     expect(sections.map((s) => s.name)).toEqual(["Inputs", "Allocation", "Pricing"]);
-    expect(sections[0]!.nodes).toEqual(["traffic", "opex", "capex", "assets", "asset_classes", "parameters", "allocators"].map(inputNodeId));
-    expect(sections[1]!.nodes).toEqual(["allocation", "allocated:opex", "allocated:capex", "charge_volumes"]);
+    expect(sections[0]!.nodes).toEqual(["traffic", "opex", "capex", "assets", "asset_classes", "parameters", "allocators", "other_revenue"].map(inputNodeId));
+    expect(sections[1]!.nodes).toEqual(["allocation", "opex_forecast", "allocated:opex", "allocated:capex", "allocated:other_revenue", "charge_volumes"]);
     expect(sections[2]!.nodes.slice(0, 5)).toEqual(["asset_roll", "allocated:asset_roll", "building_blocks", "periods", "prices"]);
     // Every result node has a tab, except the time grid; none is in two sections.
     const all = sections.flatMap((s) => s.nodes);
@@ -290,7 +290,7 @@ describe("tab bar", () => {
     expect(sectionOf("price_build_up")).toBe("Pricing");
     expect(sectionOf("something_new")).toBe("Pricing");
     expect(tabSections([...nodes, "zzz_new"])[2]!.nodes.at(-1)).toBe("zzz_new");
-    // No section is longer than fits one row at 1024 px today (seven tabs at most).
-    for (const s of sections) expect(s.nodes.length).toBeLessThanOrEqual(7);
+    // No section is longer than fits one row at 1024 px today (eight tabs at most); longer rows wrap.
+    for (const s of sections) expect(s.nodes.length).toBeLessThanOrEqual(8);
   });
 });

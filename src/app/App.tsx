@@ -95,6 +95,7 @@ export function App() {
       {notice && <div className="issue warning banner" onClick={() => setNotice(null)}>{notice}</div>}
       {result?.error && <div className="issue error banner">Engine: {result.error}</div>}
       {result && Object.entries(result.report.errors).map(([n, m]) => <div key={n} className="issue error banner">{nodeTitle(n)}: {m}</div>)}
+      {result && Object.entries(result.report.warnings ?? {}).flatMap(([n, ws]) => ws.map((w, i) => <div key={`${n}-${i}`} className="issue warning banner">{nodeTitle(n)}: {w}</div>))}
       <main>
         {tab === "start" && <StartTab onLoad={(s, note) => { replace(s); setNotice(note ?? null); setTab("data"); }} setError={setError} />}
         {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
@@ -224,7 +225,9 @@ function SettingsTab(props: { state: AppState; apply: (e: Edit) => void }) {
         Pricing periods (e.g. PSE4: FY2028-FY2032; PSE5: FY2033-FY2037)
         <input type="text" defaultValue={String(s.pricingPeriods ?? "")} onBlur={(e) => props.apply({ kind: "setSetting", key: "pricingPeriods", value: e.target.value })} />
       </label>
-      {pick("cashFlowTiming", "Cash flows arrive", [["mid-year", "Mid-year"], ["end-year", "End of year"]])}
+      {pick("cashFlowTiming", "Cash flows arrive", [["mid-year", "Mid-year"], ["end-year", "End of year"], ["days", "Days before year end (disclosure template)"]])}
+      {s.cashFlowTiming === "days" && num("revenueDaysBeforeYearEnd", "Revenue arrives this many days before year end", 0, 364)}
+      {s.cashFlowTiming === "days" && num("expenditureDaysBeforeYearEnd", "Expenditure is paid this many days before year end", 0, 364)}
       {pick("priceEscalation", "Prices move each year by", [["CPI", "CPI"], ["Flat", "Flat (no change)"]])}
       {pick("firstYearDepreciation", "Capex starts depreciating", [["next-year", "The year after commissioning"], ["half-year", "Half a year in the commissioning year"], ["full-year", "A full year in the commissioning year"]])}
     </section>

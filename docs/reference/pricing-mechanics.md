@@ -104,7 +104,7 @@ compared side by side.
 - The template's own "NPV check" is the NPV at its own IRR, so it always passes. The real test is IRR vs WACC.
 
 **aeroprice today.** `cashFlowTiming` is "mid-year" or "end-year" (CALC-PER-001/002), discount years from the
-period start. No day-count timing yet.
+period start, or "days" (CALC-PER-003, CALC-PRC-007): template dates and cash-flow form, XIRR = WACC.
 
 ---
 
@@ -234,7 +234,8 @@ to-do list.
 **Pitfalls.** Do not net other revenue off a till that also prices that revenue as a charge. Decide explicitly, per
 line, whether it is "other revenue" or a priced unit.
 
-**aeroprice today.** Not modelled.
+**aeroprice today.** `other_revenue` dataset, allocated like costs and netted off the requirement before tax
+(CALC-BB-002).
 
 ---
 
@@ -469,8 +470,8 @@ decision.
 final decision to the cent, so they matter. Opex and discount-factor rows for later development tills pointed two rows
 down (harmless while those tills had no opex). Make start year and profile rule explicit inputs per till.
 
-**aeroprice today.** A charge recovers a share of an end point (CALC-PRC-001); periods are global. Per-charge periods,
-start years and asset-growth profiles are not built.
+**aeroprice today.** A charge can have its own periods, first charge year and an asset-growth profile with hold on
+zero (CALC-PRC-008/009), on gross asset value from the asset roll (CALC-AST-013). Locked past years are not built.
 
 ---
 
@@ -492,7 +493,9 @@ per-passenger charge from several till prices.
 - The two-stage model labelled one unit "MCTOW × landings" but actually used movements. Label units by what is used.
 
 **aeroprice today.** Charges by Basis with filters (CALC-CHG-001), each recovering a Share of an end point. Fixed
-weights and assembled published charges are not built.
+weights: charges with a `Weight` on one end point share one weighted-unit price (CALC-PRC-010). Assembled charges:
+the `published_charges` dataset and result (CALC-PUB-001). An end point no charge recovers stays unpriced and out of
+prices (CALC-PRC-011). Allocation-driven relativity needs no extra feature: allocate to category end points.
 
 ---
 
@@ -555,6 +558,10 @@ weights and assembled published charges are not built.
 - **Terminal value at the horizon**: straight-line RAB, residual RAB, or zero if the horizon covers every life.
   Decide explicitly.
 
+**aeroprice today.** Opex forecast per pool by pax_cpi (default), cpi, flat or manual from a set year
+(CALC-OPX-001/002); CPI holds its last rate (CALC-PAR-002); truncated periods and asset or opex horizons short of the
+last priced year are run-report warnings (CALC-PER-004, CALC-HOR-001). Terminal value is not built.
+
 ---
 
 ## 17. Checks the engines ran
@@ -574,19 +581,19 @@ weights and assembled published charges are not built.
 
 | # | Mechanic | Earlier engines | aeroprice today |
 | --- | --- | --- | --- |
-| 1 | Day-count (148/182 days) timing and XIRR | IRR reported on four bases; engine switch planned | Mid-year or end-year only |
+| 1 | Day-count (148/182 days) timing and XIRR | IRR reported on four bases; engine switch planned | Mid-year, end-year or days (148/182) |
 | 1 | Discount reset at each period start, WACC by year | Yes | Discount years from period start |
 | 2 | NPV form with year-by-year RAB (allocation transfers) | Yes | Sum-of-blocks form; equivalence untested |
 | 3 | Unlevered regulatory tax, tax book, rate as parameter | Yes (rate hard-coded in the spreadsheets) | Tax in CALC-BB-001 |
 | 4 | Revaluation on/off by till or allocator | One model | Class flag only |
-| 5 | Other revenue netted after tax | One model | No |
+| 5 | Other revenue netted after tax | One model | Yes, before tax (same result) |
 | 6 | Locked past years, implicit wash-up | One model | No |
 | 7 | Capex timing wash-up carried to next period | One model | Versions only |
 | 8 | Tilt per till, hand-set profiles | One model per till; other global | Global CPI or Flat |
 | 9 | Tilted / level / indexed asset charge | Yes, four profiles | Straight line |
 | 10 | Price/revenue path with carried balance | Yes | No |
 | 11 | Residual RAB levelisation | Described, tested on an example | No |
-| 12 | Development-charge tills, start year, asset-growth profile | One model | No |
+| 12 | Development-charge tills, start year, asset-growth profile | One model | Yes (no locked years) |
 | 13 | Fixed category weights, assembled charges | One model | Shares only |
 | 14 | Allocation completeness, shares from units | Later engine | Pool keeps cost; routes |
 | 15 | Half-year first-year depreciation, recursive roll | Mixed | Next-year start |

@@ -140,6 +140,52 @@
       }
     ]
   },
+  "other_revenue": {
+    "dataset": "other_revenue",
+    "file": "other_revenue.csv",
+    "columns": [
+      {
+        "name": "Version",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Date",
+        "role": "date",
+        "type": "date"
+      },
+      {
+        "name": "Group",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Line",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Pool",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Amount",
+        "role": "fact",
+        "type": "decimal",
+        "unit": "NZD000"
+      }
+    ],
+    "hierarchies": [
+      {
+        "name": "Other revenue",
+        "levels": [
+          "Group",
+          "Line"
+        ]
+      }
+    ]
+  },
   "capex": {
     "dataset": "capex",
     "file": "capex.csv",
@@ -436,6 +482,73 @@
         "name": "Share",
         "role": "attribute",
         "type": "decimal"
+      },
+      {
+        "name": "Periods",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "First charge year",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Profile",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Hold on zero",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Weight",
+        "role": "attribute",
+        "type": "decimal"
+      }
+    ]
+  },
+  "published_charges": {
+    "dataset": "published_charges",
+    "file": "published_charges.csv",
+    "columns": [
+      {
+        "name": "Published charge",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "Charge",
+        "role": "dimension",
+        "type": "string"
+      }
+    ]
+  },
+  "opex_forecast": {
+    "dataset": "opex_forecast",
+    "file": "opex_forecast.csv",
+    "columns": [
+      {
+        "name": "Pool",
+        "role": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "From",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Method",
+        "role": "attribute",
+        "type": "string"
+      },
+      {
+        "name": "Note",
+        "role": "ignore",
+        "type": "string"
       }
     ]
   }
