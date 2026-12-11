@@ -9,5 +9,8 @@
   "parameterVersion": "Base",
   "pricingPeriods": "PSE4: FY2028-FY2032",
   "cashFlowTiming": "mid-year",
-  "priceEscalation": "CPI"
+  "priceEscalation": "CPI",
+  "washupThreshold": 1000,
+  "washupMinimumMove": 1,
+  "washupExcludedGroups": "Sustaining & Minor Works"
 }

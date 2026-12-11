@@ -255,3 +255,45 @@ Choices made (for Michael to confirm):
 - On Southlake (one period) the levelised prices are the model prices and RAB* meets the straight-line RAB at the
   end of FY2032; within the period RAB* differs by the usual within-period smoothing. The tests split the period in
   two to show levelising across a reset.
+
+## Capex timing wash-up
+
+`washup` answers "the prices were set on a capital plan; projects were then commissioned at other times: how much
+should go back to (or come from) users at the next reset?" (reference section 7). For each priced version against its
+comparison base (the version that was priced; Washup against Board on Southlake):
+
+1. Each project's **main commissioning year** in each version is its amount-weighted average commissioning year,
+   rounded half up. A project whose year differs has moved.
+2. A move **qualifies** when it is at least `washupMinimumMove` years (either way), the project's base cost is at
+   least `washupThreshold` $000, and none of its capex values (Plan, Group, Stream, class...) is listed in
+   `washupExcludedGroups`. Southlake leaves out "Sustaining & Minor Works", with a $1m threshold and a 1-year move.
+3. The base's chain is **re-run** with every line of each qualifying project moved by its move (dates shifted by
+   whole years), keeping the base's cost, volumes, opex and parameters: timing only. Prices are re-solved for each
+   period, so each year's revenue is what the airport would have been allowed.
+4. Each year's **difference** (base revenue - washed-up revenue; positive = over-recovered, refund) is carried to
+   the start of the year after its period ends: x (1 + r)^0.5 for the rest of its own year, then x (1 + r) for each
+   later year of the period, at the base's WACC of each year. "Due from" names that year.
+
+Rows come by version, period, attribution, project, year and charge. "Together" (Project "All moved projects") moves
+every qualifying project at once; "One at a time" moves each alone, with its priced and outturn year and move. For
+chart C14 (#50): filter Attribution "One at a time", x = Project, add up "Carried to next period"; the total bar is the
+"Together" sum.
+
+Choices made (for Michael to confirm):
+
+- **Pairs** are the comparison pairs (#15): each priced version against its parent or nearest priced ancestor. The
+  issue's "Base vs Washup" is available through the exported `washUp` function (the tests use it); on Southlake the
+  node shows Washup against Board, its parent. Washed up against Base, Washup gives exactly what a Base child with
+  only stage 2 moved gives (timing only, Base's cost).
+- **Moves only.** A project in the base but not in the outturn version, or only in the outturn version, is not washed
+  up (there is no timing to compare); cost changes are not washed up.
+- **Together vs one at a time.** With interactions (prices are smoothed over the period) one-at-a-time amounts need not
+  add to the together amount; the together amount is the wash-up, the others attribute it. No "interaction" bar is
+  added.
+- **Whole period.** Every year of every pricing period is washed up and carried to that period's end; a wash-up
+  normally concerns only the period just ended, so read the period you need. The price is smoothed over the period,
+  so a later move lowers revenue in every year of it, not only after the move.
+- **Locked years** stay locked in the re-run, so a locked year's revenue does not change.
+- **Not shown:** moved projects that do not qualify (their status is in `projectMoves`, not in the table).
+- **Settings** are new: opening an older file adds them with the new-model defaults (threshold 1000, minimum move 1,
+  no excluded groups), as STO-004 does.

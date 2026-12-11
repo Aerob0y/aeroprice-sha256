@@ -205,6 +205,12 @@ function SettingsTab(props: { state: AppState; apply: (e: Edit) => void }) {
       </label>
       {pick("cashFlowTiming", "Cash flows arrive", [["mid-year", "Mid-year"], ["end-year", "End of year"]])}
       {pick("priceEscalation", "Prices move each year by", [["CPI", "CPI"], ["Flat", "Flat (no change)"]])}
+      {num("washupThreshold", "Wash-up: smallest project washed up ($000)", 0, 1e9)}
+      {num("washupMinimumMove", "Wash-up: smallest move in commissioning (years)", 1, 50)}
+      <label>
+        Wash-up: capex groups left out (e.g. Sustaining &amp; Minor Works; separate with ;)
+        <input type="text" defaultValue={String(s.washupExcludedGroups ?? "")} onBlur={(e) => props.apply({ kind: "setSetting", key: "washupExcludedGroups", value: e.target.value })} />
+      </label>
     </section>
   );
 }
