@@ -5,7 +5,13 @@
  * Uses the Web Crypto API built into browsers (and Node 20+). Nothing is sent anywhere.
  */
 export const FORMAT = "aero";
-export const FORMAT_VERSION = 1;
+/**
+ * The save file's format version, written in the readable header. Bump it when
+ * the saved state changes shape or gains something older files lack, and add a
+ * step to the open path (`openAppState` in src/state/app.ts) that brings an older
+ * file up to date. 1: first release. 2: settings include the pricing settings.
+ */
+export const FORMAT_VERSION = 2;
 export const PBKDF2_ITERATIONS = 600_000;
 
 export interface AeroEnvelope {
@@ -64,7 +70,7 @@ export async function openAero(text: string, password: string): Promise<{ state:
   } catch {
     throw new Error("This is not an .aero file");
   }
-  if (envelope.format !== FORMAT) throw new Error("This is not an .aero file");
+  if (envelope?.format !== FORMAT || !Number.isInteger(envelope.formatVersion) || envelope.formatVersion < 1) throw new Error("This is not an .aero file");
   if (envelope.formatVersion > FORMAT_VERSION) throw new Error("This file was saved by a newer version of the app");
   const key = await deriveKey(password, fromB64(envelope.kdf.salt), envelope.kdf.iterations);
   let plain: ArrayBuffer;

@@ -1,290 +1,51 @@
 {
   "hashes": {
+    "input:allocators": "a49c9138ad4c397f3826cb23d2be8270edef65fd5195359d8655cc8c0da5fb3b",
+    "input:asset_classes": "83559685eb27cebba441dbd562da4e50c0dc9683a682eb0ee3e575ea4553b281",
+    "input:assets": "a74bd9585cb5083922dde8a15bb7fcebd44f4f2bdfbc50d95e3b15a27e6754fa",
+    "input:capex": "bccbc592be557c85c1bd71123603efb2a846a3876c50fd89317999a8cff4d9ca",
+    "input:opex": "c5b4d6032c8dce97f862e686680e4846ce25d064cde9eb0bcc4086f449cc02ae",
+    "input:other_revenue": "c7b7c4523067a4b8a091fcca9fbe032c9eb71b6b3c856bb256c66865a060a9b1",
+    "input:parameters": "109f1292e902f69a137d15eb0ed32067c2c0b08a13d4486fb9de23afe5e8520a",
+    "asset_roll": "14df09b3fb32cbcbf21e893e0088a66b4874d8621d716dee56f573dcf0113434",
+    "input:traffic": "4a21ceba9f0bdb207fe9e600d3e588d6c56ea47497ced7a3488b5af4d5418764",
+    "charge_volumes": "befca5885a9de6a16407c5fa48a08fdd0197967513bfe6830792b85a6b5b08b3",
+    "periods": "7cf5218190becec597a825d1eadaa8c9f969eca3ce006ad1de730233dc57fd66",
     "timegrid": "3bb7cfe0a258ace4e44f9ee196d8e254dbeef1d80f170a107aa7cc920e4f3243",
-    "volumes": "52cb0b839f782d0d1a9e9092f4e1e38fc94ff7a73f3d31b08d367a29ee396225"
+    "allocation": "5bcdf310e06c008e00b674b570f4ed6a9bcf6cdf6d475b612466bf36ed277033",
+    "allocated:asset_roll": "6a3a48a78132c74e9eaad9945c1a0f9db617746e4670440c1cfdffa6e3a61a41",
+    "allocated:capex": "7c0f2ee5b8c0b223cd52453409644af8ff52c986bdd0a11e574b43b0fd6f4238",
+    "allocated:other_revenue": "ec6fb1eb7eac036121bd97c166dc96020d8e90f4b36a604546940a593a03ade9",
+    "cpi_index": "52f48f48c32d7834f96d2c7b0c7cb787331e6e5b9bb4cd812ac094ae92098b8c",
+    "opex_forecast": "ddfdc8e44db1a46ea88ee2465342f515752a2aceee5fdedc319bdbfec3073db2",
+    "allocated:opex": "869c0b8f897a523ea5404d0c86503d7b4c9449f26b9bfa601e9279c6a1e550b1",
+    "building_blocks": "12ed5eeb67bc85d7eaced6fb3a946de380147e0eeb16c96de2662647d3b0345b",
+    "horizon_checks": "c2ae8eeade022af83ef9a77cc77dd53ce54daffc11f4806ea629c1307019d2e9",
+    "opex_share": "c4e6c85f8c39cefd0d7cb588ab2238ff82b3958b9ce2fdff3da5b38283395bf5",
+    "opex_per_passenger": "1ef38dccd78f04ff3cc02f0d7d243d7b39d67c393d3491cc31ee4cfc1ebb5540",
+    "prices": "40be59735b79b8e32e407d57a71985cf5ff6b7ef1b266b965b79659a6f85ab20",
+    "average_price": "51faf36ad466d5517aef6b5f4d19d153388d868c3dc17f710b551f08d088972a",
+    "comparison": "c2e2b119a39e6ffc1ab3354ff87e85462693968b49b80a56712513da2cdfd81c",
+    "confirmation": "1393a6e1e3063c5c58ec46d935f750ea0edbc6207d1f5541a5e946f9baccb316",
+    "price_build_up": "5916cde0d668a1da94848cd2a34648c3f69eb6041bea4771a0e733545f266fc4",
+    "price_path": "4bdec866062d1f199c1a6c6b2a207d02e5cdf0bec66ccf415e48da409303dbd2",
+    "published_charges": "2c60f20febb5f6b205d7f6a0b154539fca4d9974368b63dec22b61784f523a52",
+    "residual_rab": "aba6b20bdde09b42e84c1a8f265e44057e14f2c21deacb43f6889903eba95023",
+    "washup": "33851eaf38cb552c59e1543df443217623ae9fb532e4d65a5b3fce682fe5e69a"
   },
   "sample": {
-    "volumes": [
-      {
-        "fy": "FY2026",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1603000,
-        "movements": 12454,
-        "mctow": 983866
-      },
-      {
-        "fy": "FY2026",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 158000,
-        "movements": 2821,
-        "mctow": 64883
-      },
-      {
-        "fy": "FY2026",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 9000,
-        "mctow": 27000
-      },
-      {
-        "fy": "FY2026",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 6500,
-        "mctow": 19500
-      },
-      {
-        "fy": "FY2026",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 938000,
-        "movements": 6647,
-        "mctow": 525113
-      },
-      {
-        "fy": "FY2027",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1651090,
-        "movements": 12827,
-        "mctow": 1013333
-      },
-      {
-        "fy": "FY2027",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 159580,
-        "movements": 2850,
-        "mctow": 65550
-      },
-      {
-        "fy": "FY2027",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 9180,
-        "mctow": 27540
-      },
-      {
-        "fy": "FY2027",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 6760,
-        "mctow": 20280
-      },
-      {
-        "fy": "FY2027",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 970180,
-        "movements": 6874,
-        "mctow": 543046
-      },
-      {
-        "fy": "FY2028",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1700623,
-        "movements": 13212,
-        "mctow": 1043748
-      },
-      {
-        "fy": "FY2028",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 161176,
-        "movements": 2878,
-        "mctow": 66194
-      },
-      {
-        "fy": "FY2028",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 9364,
-        "mctow": 28092
-      },
-      {
-        "fy": "FY2028",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 7030,
-        "mctow": 21090
-      },
-      {
-        "fy": "FY2028",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 1003487,
-        "movements": 7111,
-        "mctow": 561769
-      },
-      {
-        "fy": "FY2029",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1751642,
-        "movements": 13608,
-        "mctow": 1075032
-      },
-      {
-        "fy": "FY2029",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 162788,
-        "movements": 2907,
-        "mctow": 66861
-      },
-      {
-        "fy": "FY2029",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 9551,
-        "mctow": 28653
-      },
-      {
-        "fy": "FY2029",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 7312,
-        "mctow": 21936
-      },
-      {
-        "fy": "FY2029",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 1157961,
-        "movements": 8155,
-        "mctow": 644245
-      },
-      {
-        "fy": "FY2030",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1804191,
-        "movements": 14016,
-        "mctow": 1107264
-      },
-      {
-        "fy": "FY2030",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 164415,
-        "movements": 2936,
-        "mctow": 67528
-      },
-      {
-        "fy": "FY2030",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 9742,
-        "mctow": 29226
-      },
-      {
-        "fy": "FY2030",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 7604,
-        "mctow": 22812
-      },
-      {
-        "fy": "FY2030",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 1199645,
-        "movements": 8449,
-        "mctow": 667471
-      },
-      {
-        "fy": "FY2031",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1858317,
-        "movements": 14437,
-        "mctow": 1140523
-      },
-      {
-        "fy": "FY2031",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 0,
-        "movements": 0,
-        "mctow": 0
-      },
-      {
-        "fy": "FY2031",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 9937,
-        "mctow": 29811
-      },
-      {
-        "fy": "FY2031",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 7908,
-        "mctow": 23724
-      },
-      {
-        "fy": "FY2031",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 1242880,
-        "movements": 8753,
-        "mctow": 691487
-      },
-      {
-        "fy": "FY2032",
-        "market": "Domestic",
-        "aircraft": "Jet",
-        "passengers": 1914065,
-        "movements": 14870,
-        "mctow": 1174730
-      },
-      {
-        "fy": "FY2032",
-        "market": "Domestic",
-        "aircraft": "Turboprop",
-        "passengers": 167720,
-        "movements": 2995,
-        "mctow": 68885
-      },
-      {
-        "fy": "FY2032",
-        "market": "General aviation",
-        "aircraft": "Fixed wing",
-        "passengers": 0,
-        "movements": 10135,
-        "mctow": 30405
-      },
-      {
-        "fy": "FY2032",
-        "market": "General aviation",
-        "aircraft": "Helicopter",
-        "passengers": 0,
-        "movements": 8225,
-        "mctow": 24675
-      },
-      {
-        "fy": "FY2032",
-        "market": "International",
-        "aircraft": "Jet",
-        "passengers": 1287728,
-        "movements": 9067,
-        "mctow": 716293
-      }
-    ]
+    "version": "Base",
+    "fy": "FY2028",
+    "prices": {
+      "Baggage development levy": "0",
+      "Domestic jet passenger": "2.485077964823505480712060623179643",
+      "Domestic turboprop passenger": "5.733998513433425092805564298656463",
+      "GA fixed wing landing": "46.31794875229356444806214711778749",
+      "Helicopter landing": "48.59280617834102837879957804626774",
+      "International passenger": "3.656189976674168280297743981407358",
+      "Landing 30t and over": "4.720913173882975811519052442969299",
+      "Landing under 30t": "76.05487829928168444627640685351028",
+      "Peak movement surcharge": "167.2959993324106574334791020536079"
+    }
   }
 }

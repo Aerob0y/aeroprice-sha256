@@ -6,7 +6,7 @@
  * it declares, and the output hashes of the nodes it reads). If none of those
  * changed, the result cannot have changed, so the node is not run.
  */
-import type { CalcNode, NodeInputs } from "../contracts/node.js";
+import { WARNING_COLUMN, type CalcNode, type NodeInputs } from "../contracts/node.js";
 import type { ModelState } from "../contracts/state.js";
 import { parseTable, type Table } from "../contracts/table.js";
 import { buildGraph, type Graph } from "./graph.js";
@@ -29,6 +29,36 @@ export interface RunReport {
   errors: Record<string, string>;
   /** Nodes not run because a node they read failed. */
   skipped: string[];
+  /** Warnings per node, from the rows of a result with a Warning column (ran or reused); nodes without warnings are left out. */
+  warnings: Record<string, string[]>;
+  /**
+   * True when the run was cancelled at a node boundary. Nodes not reached keep
+   * whatever result an earlier run left; the next run recalculates them only if
+   * their input hash differs, so a cancelled run never leaves the cache wrong.
+   */
+  cancelled?: boolean;
+}
+
+/** What happened to one node, sent as soon as that node is done. */
+export interface NodeEvent {
+  id: string;
+  status: "ran" | "reused" | "failed" | "skipped";
+  /** The node's result, when it has one (ran or reused). */
+  table?: Table;
+  outputHash?: string;
+  error?: string;
+}
+
+export interface RunOptions {
+  /** Checked before each node; returning true stops the run there. */
+  cancelled?: () => boolean;
+  /** Called after each node, in run order. */
+  onNode?: (event: NodeEvent) => void;
+}
+
+export interface AsyncRunOptions extends RunOptions {
+  /** Awaited before each node, so newer requests can arrive (for example a macrotask yield in a worker). */
+  pause?: () => Promise<void>;
 }
 
 export class Engine {
@@ -49,30 +79,59 @@ export class Engine {
     return r.table;
   }
 
-  run(state: ModelState): RunReport {
-    const report: RunReport = { ran: [], reused: [], outputHashes: {}, errors: {}, skipped: [] };
-    const failed = new Set<string>();
-    for (const id of this.graph.order) {
-      const node = this.graph.nodes.get(id)!;
-      if (node.reads.nodes.some((n) => failed.has(n))) {
-        failed.add(id);
-        this.cache.delete(id);
-        report.skipped.push(id);
-        continue;
-      }
-      try {
-        this.runNode(node, state, report);
-      } catch (e) {
-        failed.add(id);
-        this.cache.delete(id);
-        report.errors[id] = e instanceof Error ? e.message : String(e);
+  run(state: ModelState, options: RunOptions = {}): RunReport {
+    const report = emptyReport();
+    for (const _ of this.steps(state, report, options.onNode)) {
+      if (options.cancelled?.()) {
+        report.cancelled = true;
+        break;
       }
     }
     return report;
   }
 
+  /** Like `run`, but awaits `pause` before each node so a newer edit can cancel it at a node boundary. */
+  async runAsync(state: ModelState, options: AsyncRunOptions = {}): Promise<RunReport> {
+    const report = emptyReport();
+    for (const _ of this.steps(state, report, options.onNode)) {
+      if (options.pause) await options.pause();
+      if (options.cancelled?.()) {
+        report.cancelled = true;
+        break;
+      }
+    }
+    return report;
+  }
+
+  /** Walk the nodes in order; yields before each node, which is where a run can be cancelled. */
+  private *steps(state: ModelState, report: RunReport, onNode?: (event: NodeEvent) => void): Generator<void> {
+    const failed = new Set<string>();
+    for (const id of this.graph.order) {
+      yield;
+      const node = this.graph.nodes.get(id)!;
+      if (node.reads.nodes.some((n) => failed.has(n))) {
+        failed.add(id);
+        this.cache.delete(id);
+        report.skipped.push(id);
+        onNode?.({ id, status: "skipped" });
+        continue;
+      }
+      try {
+        const status = this.runNode(node, state, report);
+        const r = this.cache.get(id)!;
+        onNode?.({ id, status, table: r.table, outputHash: r.outputHash });
+      } catch (e) {
+        failed.add(id);
+        this.cache.delete(id);
+        const error = e instanceof Error ? e.message : String(e);
+        report.errors[id] = error;
+        onNode?.({ id, status: "failed", error });
+      }
+    }
+  }
+
   /** Run one node, or reuse its cached result, and record what happened. */
-  private runNode(node: CalcNode, state: ModelState, report: RunReport): void {
+  private runNode(node: CalcNode, state: ModelState, report: RunReport): "ran" | "reused" {
     const id = node.id;
     {
       const inputs = this.collectInputs(node, state);
@@ -86,14 +145,21 @@ export class Engine {
         ),
       });
       const cached = this.cache.get(id);
-      if (cached && cached.inputHash === inputHash) {
+      const status = cached && cached.inputHash === inputHash ? "reused" : "ran";
+      if (status === "reused") {
         report.reused.push(id);
       } else {
         const table = parseTable(node.run(inputs));
         this.cache.set(id, { table, inputHash, outputHash: hashValue(table) });
         report.ran.push(id);
       }
-      report.outputHashes[id] = this.cache.get(id)!.outputHash;
+      const result = this.cache.get(id)!;
+      report.outputHashes[id] = result.outputHash;
+      if (result.table.columns.some((c) => c.name === WARNING_COLUMN)) {
+        const found = result.table.rows.map((r) => r[WARNING_COLUMN]).filter((w) => w !== null && w !== undefined && w !== "").map(String);
+        if (found.length) report.warnings[id] = found;
+      }
+      return status;
     }
   }
 
@@ -120,6 +186,10 @@ export class Engine {
     // Frozen copies: a node cannot change its inputs.
     return deepFreeze(structuredClone({ datasets, settings, nodes }));
   }
+}
+
+export function emptyReport(): RunReport {
+  return { ran: [], reused: [], outputHashes: {}, errors: {}, skipped: [], warnings: {} };
 }
 
 function deepFreeze<T>(value: T): T {

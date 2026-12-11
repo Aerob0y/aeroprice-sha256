@@ -79,3 +79,22 @@ describe("engine recalculation", () => {
     expect(engine.has("b")).toBe(false);
   });
 });
+
+describe("engine warnings", () => {
+  it("copies a result's Warning column into the run report, on a fresh run and on reuse (covers ENG-018)", () => {
+    const warns = (messages: (string | null)[]) => ({
+      id: "checks",
+      version: 1,
+      reads: { datasets: [], settings: [], nodes: [] },
+      run: () => ({ name: "checks", columns: [{ name: "Warning", role: "attribute" as const, type: "string" as const }], rows: messages.map((m) => ({ Warning: m })) }),
+    });
+    const engine = new Engine([warns(["Period P2 is truncated", null])]);
+    const state = { datasets: {}, settings: {} };
+    expect(engine.run(state).warnings).toEqual({ checks: ["Period P2 is truncated"] });
+    const again = engine.run(state);
+    expect(again.reused).toEqual(["checks"]);
+    expect(again.warnings).toEqual({ checks: ["Period P2 is truncated"] });
+    expect(new Engine([warns([])]).run(state).warnings).toEqual({});
+    expect(new Engine(allNodes).run(southlakeState()).warnings).toEqual({});
+  });
+});

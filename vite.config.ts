@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -21,4 +22,6 @@ export default defineConfig({
   base: "./",
   build: { sourcemap: false, chunkSizeWarningLimit: 3000 },
   worker: { format: "es" },
+  // Several tests run the whole Southlake chain more than once; CI runners are slower than a laptop.
+  test: { testTimeout: 30_000 },
 });

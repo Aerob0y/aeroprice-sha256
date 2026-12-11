@@ -1,0 +1,6 @@
+Pool,From,Method,Note
+Airfield,,pax_cpi,Grows with passengers and inflation
+Terminal Services,,pax_cpi,Grows with passengers and inflation
+Floorplate,,cpi,Building costs follow inflation only
+Corporate,,cpi,Overheads follow inflation only
+Commercial,,flat,Non-aeronautical; held flat

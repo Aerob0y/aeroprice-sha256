@@ -10,6 +10,8 @@
  * the new year a new row. An undated row (blank Date) is a different key from a
  * dated one, so a child replaces an undated value with another undated row.
  */
+import { RunMix as RunMixSchema, type RunMix } from "../contracts/run.js";
+import type { ModelState } from "../contracts/state.js";
 import type { Table } from "../contracts/table.js";
 import { Decimal } from "./decimal.js";
 
@@ -104,4 +106,53 @@ function addCells(a: Table["rows"][number][string], b: Table["rows"][number][str
   if (type === "integer") return (a as number) + (b as number);
   if (type === "decimal") return new Decimal(a as string).plus(b as string).toString();
   throw new Error(`${table}: cannot add two "${col}" values of type ${type}`);
+}
+
+/** The versions list a dataset implies when no `versions` dataset is loaded: every version it names, with no parents. */
+function impliedVersions(datasets: Readonly<Record<string, Table>>): Table {
+  const names = new Set<string>();
+  for (const t of Object.values(datasets)) {
+    if (!t.columns.some((c) => c.name === VERSION_COLUMN)) continue;
+    for (const r of t.rows) names.add(String(r[VERSION_COLUMN]));
+  }
+  return {
+    name: "versions",
+    columns: [
+      { name: VERSION_COLUMN, role: "dimension", type: "string" },
+      { name: "Parent", role: "dimension", type: "string" },
+    ],
+    rows: [...names].sort().map((v) => ({ Version: v, Parent: null })),
+  };
+}
+
+/**
+ * The state for a mixed run (contract MixState). Every dataset with a Version column is resolved, with inheritance,
+ * from the version the mix takes it from (its `from` entry, else the base) and tagged with `label`; the versions
+ * list holds `label` alone, with no parent. Datasets without versions and the settings are kept as they are.
+ * An unknown version, or a `from` entry naming a dataset that is not loaded or has no versions, is an error.
+ */
+export function mixState(state: ModelState, mix: RunMix, label: string): ModelState {
+  const m = RunMixSchema.parse(mix);
+  const versions = state.datasets.versions ?? impliedVersions(state.datasets);
+  for (const d of Object.keys(m.from).sort()) {
+    const t = state.datasets[d];
+    if (!t) throw new Error(`Mix "${label}": no dataset called "${d}"`);
+    if (d === "versions" || !t.columns.some((c) => c.name === VERSION_COLUMN)) throw new Error(`Mix "${label}": dataset "${d}" has no versions`);
+  }
+  for (const v of [m.base, ...Object.values(m.from)]) versionChain(versions, v);
+  const datasets: Record<string, Table> = {};
+  for (const name of Object.keys(state.datasets).sort()) {
+    const t = state.datasets[name]!;
+    if (name === "versions" || !t.columns.some((c) => c.name === VERSION_COLUMN)) {
+      datasets[name] = t;
+      continue;
+    }
+    const resolved = resolveVersion(t, versions, m.from[name] ?? m.base);
+    datasets[name] = { ...t, rows: resolved.rows.map((r) => ({ ...Object.fromEntries(t.columns.map((c) => [c.name, r[c.name] ?? null])), [VERSION_COLUMN]: label })) };
+  }
+  if (state.datasets.versions) {
+    const v = state.datasets.versions;
+    datasets.versions = { ...v, rows: [Object.fromEntries(v.columns.map((c) => [c.name, c.name === VERSION_COLUMN ? label : null]))] };
+  }
+  return { datasets, settings: state.settings };
 }
