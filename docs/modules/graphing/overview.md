@@ -17,6 +17,8 @@ Charts use Arial, no gridlines, the legend below the plot, and eight fixed categ
 beyond fold into "Other". Zoom with the mouse wheel, by dragging, or with the slider; the toolbar resets. The subtitle says what the chart
 shows (unit, versions, drill path, filters). "Download image" saves a PNG or SVG at a chosen size with that context and
 a source line; "Download data (CSV)" saves the numbers drawn.
+Every explorer chart has a Chart options panel (series, versions, years, index from a year, today's dollars, axis,
+legend, Compare side by side), saved with the chart and in the page address; see [detail](detail.md).
 
 Versions are compared, never added: with several versions on, each series is split into one series per version
 (numbers table and CSV too). The chosen version is solid; the others are dashed (lines) or faded (bars) in the same

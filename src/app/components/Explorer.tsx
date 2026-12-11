@@ -4,14 +4,16 @@
  * and the chart type. Shows the chart and the numbers behind it.
  */
 import { useMemo, useRef, useState } from "react";
-import type { ChartSpec } from "../../contracts/chart.js";
+import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, BLANK, columnValues, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
 import { totals } from "../../graphing/totals.js";
 import { isRate, measureIsRate, rowUnit, unitWords } from "../../graphing/units.js";
 import Decimal from "decimal.js";
 import { chartContext, exportFileName } from "../../graphing/context.js";
-import { Chart, type ChartImageSource } from "./Chart.js";
+import type { ChartImageSource } from "./Chart.js";
+import { applyView, besideSpec, isMoney, setBeside, setLinkYears, updateView, viewOf } from "../../graphing/options.js";
+import { ChartPane } from "./ChartOptions.js";
 import { DownloadImage, today } from "./DownloadImage.js";
 
 /** A number with thousands separators; an empty cell shows "–" so missing never looks like zero. */
@@ -154,6 +156,8 @@ export function Explorer(props: {
   yearEndMonth?: number | undefined;
   /** For the source line of a downloaded image: "aeroprice, <file name>, engine <version>". */
   sourceNote?: string | undefined;
+  /** The cpi_index result, for Today's dollars (C25). */
+  cpi?: Table | null | undefined;
 }) {
   const { table, spec, onChange } = props;
   const options = { yearEndMonth: props.yearEndMonth };
@@ -173,7 +177,6 @@ export function Explorer(props: {
     }
   }, [table, spec, props.yearEndMonth]);
 
-  const tableTotals = useMemo(() => (data ? totals(data) : null), [data]);
   const set = (patch: Partial<ChartSpec>) => onChange({ ...spec, ...patch });
   const splitValue = spec.drill ? `h:${spec.drill.hierarchy}` : spec.series ? `d:${spec.series}` : "";
   const versions = distinct(table, "Version");
@@ -183,6 +186,72 @@ export function Explorer(props: {
   const rate = isRate(data?.unit);
   const cell = fmtIn(data?.unit);
   const fileName = (ext: string) => exportFileName(spec.title, context, today(), ext);
+  // Chart options (C25): the second chart of Compare, and each chart's own options applied to its sums.
+  const twin = useMemo(() => besideSpec(spec), [spec]);
+  const twinData = useMemo(() => {
+    if (!twin) return null;
+    try {
+      return { data: aggregate(table, twin, options), error: null };
+    } catch (e) {
+      return { data: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [table, twin, props.yearEndMonth]);
+
+  // The unit the options start from: the rows' own unit (per row for "by basis" or "see Unit"), else the column's.
+  const unit = data?.unit ?? facts.find((f) => f.name === spec.measure)?.unit;
+  const isYears = spec.x === "FY";
+  const allVersions = distinct(table, "Version");
+  const versionOf = (d: ChartData, s: ChartSpec) => d.difference?.version ?? d.versions?.primary ?? s.filters.Version?.[0] ?? "Base";
+  const show = (d: ChartData, s: ChartSpec, which: "main" | "beside") => applyView(d, viewOf(spec, which), { x: s.x, unit, cpi: props.cpi, version: versionOf(d, s) });
+  const shown = data ? show(data, spec, "main") : null;
+  const twinShown = twin && twinData?.data ? show(twinData.data, twin, "beside") : null;
+  const pane = (which: "main" | "beside", raw: ChartData, s: ChartSpec, sh: NonNullable<typeof shown>) => (
+    <ChartPane
+      context={which === "main" ? context : undefined}
+      imageSource={which === "main" ? imageSource : undefined}
+      raw={raw}
+      shown={sh}
+      view={viewOf(spec, which)}
+      onView={(patch) => onChange(updateView(spec, which, patch))}
+      versions={{
+        all: allVersions,
+        selected: s.filters.Version ?? allVersions,
+        onChange: (next) =>
+          which === "main"
+            ? set({ filters: { ...spec.filters, Version: next } })
+            : onChange({ ...spec, options: { ...spec.options, beside: { ...spec.options!.beside!, versions: next } } }),
+      }}
+      isYears={isYears}
+      canReal={isYears && isMoney(unit) && !!props.cpi}
+      type={spec.type}
+      title={which === "main" ? spec.title : `${spec.title} (compare)`}
+      unitNote={raw.difference ? `change: ${raw.difference.version} less ${raw.difference.baseline}` : undefined}
+      onPick={
+        spec.drill && drill && !drill.atBottom
+          ? (name) => set({ drill: { ...spec.drill!, path: [...spec.drill!.path.slice(0, drill.levels!.indexOf(drill.seriesColumn!)), name] } })
+          : undefined
+      }
+      extra={
+        which === "main" && (
+          <>
+            <label>
+              <input type="checkbox" checked={!!twin} onChange={(e) => onChange(setBeside(spec, e.target.checked))} />
+              Compare side by side
+            </label>
+            {twin && (
+              <label>
+                <input type="checkbox" checked={!!spec.options?.beside?.linkYears} onChange={(e) => onChange(setLinkYears(spec, e.target.checked))} />
+                Link years
+              </label>
+            )}
+          </>
+        )
+      }
+    />
+  );
+  // The numbers table and CSV show what the main chart draws, after its options.
+  const shownData = shown?.data ?? data;
+  const tableTotals = useMemo(() => (shownData ? totals(shownData) : null), [shownData]);
 
   return (
     <div className="explorer">
@@ -220,6 +289,15 @@ export function Explorer(props: {
             <select value={spec.baseline ?? ""} onChange={(e) => onChange(withBaseline(spec, e.target.value || undefined))}>
               <option value="">None</option>
               {versions.map((v) => <option key={v}>{v}</option>)}
+            </select>
+          </label>
+        )}
+        {distinct(table, "Version").length > 1 && (
+          <label>
+            Show
+            <select value={spec.compare?.baseline ?? ""} onChange={(e) => set({ compare: e.target.value ? { baseline: e.target.value, mode: "difference" } : null })}>
+              <option value="">Levels</option>
+              {distinct(table, "Version").map((v) => <option key={v} value={v}>Change from {v}</option>)}
             </select>
           </label>
         )}
@@ -269,20 +347,11 @@ export function Explorer(props: {
       )}
 
       {error && <div className="issue error">{error}</div>}
-      {data && (
-        <Chart
-          data={data}
-          type={spec.type}
-          title={spec.title}
-          context={context}
-          imageSource={imageSource}
-          onPick={
-            spec.drill && drill && !drill.atBottom
-              ? (name) => set({ drill: { ...spec.drill!, path: [...spec.drill!.path.slice(0, drill.levels!.indexOf(drill.seriesColumn!)), name] } })
-              : undefined
-          }
-        />
-      )}
+      <div className={twin ? "compare-grid" : undefined}>
+        {data && shown && pane("main", data, spec, shown)}
+        {twinData?.error && <div className="issue error">{twinData.error}</div>}
+        {twin && twinData?.data && twinShown && pane("beside", twinData.data, twin, twinShown)}
+      </div>
 
       {data?.allYears && (
         <p className="all-years hint">
@@ -293,7 +362,7 @@ export function Explorer(props: {
 
       <div className="actions">
         <button disabled={!data} onClick={() => setShowImage(!showImage)}>Download image</button>
-        <button disabled={!data} onClick={() => data && download(fileName("csv"), toCsv(data, spec.x), "text/csv")}>Download data (CSV)</button>
+        <button disabled={!data} onClick={() => data && download(fileName("csv"), toCsv(shownData!, spec.x), "text/csv")}>Download data (CSV)</button>
         <button onClick={() => setShowTable(!showTable)}>{showTable ? "Hide numbers" : "Show numbers"}</button>
         {props.onSave && <button onClick={() => props.onSave!(spec)}>Save chart to model</button>}
       </div>
@@ -302,26 +371,26 @@ export function Explorer(props: {
         <DownloadImage source={imageSource} fileName={fileName("x").replace(/\.x$/, "")} sourceNote={props.sourceNote ?? "aeroprice"} onClose={() => setShowImage(false)} />
       )}
 
-      {showTable && data && (
+      {showTable && shownData && (
         <div className="table-wrap">
           <table className="numbers">
-            {data.unit && <caption>Values in {isRate(data.unit) ? "%" : unitWords(data.unit)}</caption>}
+            {shownData.unit && <caption>Values in {isRate(shownData.unit) ? "%" : unitWords(shownData.unit)}</caption>}
             <thead>
               <tr>
-                <th>{data.seriesColumn ?? ""}</th>
-                {data.versions && <th>Version</th>}
-                {data.allYears && <th>All years</th>}
-                {data.categories.map((c) => <th key={c}>{c}</th>)}
+                <th>{shownData.seriesColumn ?? ""}</th>
+                {shownData.versions && <th>Version</th>}
+                {shownData.allYears && <th>All years</th>}
+                {shownData.categories.map((c) => <th key={c}>{c}</th>)}
                 {!rate && <th>Total</th>}
               </tr>
             </thead>
             <tbody>
               {/* Several versions: one row per series and version, never added together. */}
-              {data.series.map((s, r) => (
+              {shownData.series.map((s, r) => (
                 <tr key={s.name}>
                   <td>{s.group ?? s.name}</td>
-                  {data.versions && <td>{s.version}</td>}
-                  {data.allYears && <td className="num">{cell(data.allYears[r] ?? null)}</td>}
+                  {shownData.versions && <td>{s.version}</td>}
+                  {shownData.allYears && <td className="num">{cell(shownData.allYears[r] ?? null)}</td>}
                   {s.values.map((v, i) => <td key={i} className="num">{cell(v)}</td>)}
                   {!rate && <td className="num total">{fmt(tableTotals?.bySeries[r] ?? null)}</td>}
                 </tr>
@@ -332,8 +401,8 @@ export function Explorer(props: {
               {!rate && tableTotals?.byCategory.map((t) => (
                 <tr key={t.version ?? ""} className="total">
                   <td>Total</td>
-                  {data.versions && <td>{t.version}</td>}
-                  {data.allYears && <td />}
+                  {shownData.versions && <td>{t.version}</td>}
+                  {shownData.allYears && <td />}
                   {t.values.map((v, i) => <td key={i} className="num">{fmt(v)}</td>)}
                   <td className="num">{fmt(t.total)}</td>
                 </tr>

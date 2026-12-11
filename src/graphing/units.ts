@@ -56,6 +56,8 @@ function kindOf(unit: string): { kind: Kind; currency: string; per: string } {
 /** A unit in words for the numbers table and CSV, at the scale the values are stored in: "NZD thousands", "%"... */
 export function unitWords(unit: string | null | undefined): string {
   if (!unit) return "";
+  const real = /^first-year\s+(.+)$/i.exec(unit.trim());
+  if (real) return `first-year ${unitWords(real[1]!)}`;
   const { kind, currency } = kindOf(unit);
   if (kind === "thousands") return `${currency === "$" ? "$" : currency} thousands`;
   if (kind === "percent") return unit.toLowerCase() === "%" ? "%" : `${unit.toLowerCase()} (fraction, 0.05 = 5%)`;
@@ -94,6 +96,12 @@ export interface AxisScale {
  */
 export function axisScale(unit: string | null | undefined, largest: number, smallestNonZero: number): AxisScale {
   if (!unit) return { factor: 1, decimals: 2, label: "" };
+  // Real money ("first-year $000", "first-year $ per passenger") scales as the money it is, and says so.
+  const real = /^first-year\s+(.+)$/i.exec(unit.trim());
+  if (real) {
+    const inner = axisScale(real[1]!, largest, smallestNonZero);
+    return { ...inner, label: `first-year ${inner.label}`.trim() };
+  }
   const { kind, currency, per } = kindOf(unit);
   // New Zealand dollars are the model's own currency, shown as "$"; any other currency keeps its code.
   const sym = currency === "$" || currency === "NZD" ? "$" : `${currency} `;

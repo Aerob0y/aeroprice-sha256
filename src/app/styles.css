@@ -84,3 +84,19 @@ table caption { text-align: left; color: var(--muted, #73726c); padding: 4px 8px
 .download-image { margin-top: 8px; background: var(--bg); }
 .all-years { margin: 4px 0 0; }
 .small-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+
+/* Chart options panel (C25) and Compare side by side. */
+.chart-pane { min-width: 0; }
+.chart-options { margin-bottom: 8px; font-size: 13px; }
+.chart-options > summary { cursor: pointer; color: var(--quiet); margin-bottom: 6px; }
+.chart-options-body { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.chart-options-body label { display: inline-flex; gap: 4px; align-items: center; }
+.picker { position: relative; }
+.picker > summary { cursor: pointer; list-style: none; border: 1px solid #c2c0b6; border-radius: 4px; padding: 2px 8px; }
+.picker-list { position: absolute; z-index: 5; background: #fff; border: 1px solid #c2c0b6; border-radius: 4px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow: auto; min-width: 180px; }
+.picker-list label.locked { color: var(--quiet); }
+.years { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.year-slider { display: inline-flex; flex-direction: column; }
+.year-slider input { width: 160px; }
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }

@@ -272,6 +272,10 @@ export function Chart(props: {
   context?: string[] | undefined;
   /** Filled with a way to read the chart for the Download image form. */
   imageSource?: { current: ChartImageSource | null } | undefined;
+  /** Fold series beyond the eighth into "Other" (default true). Views that colour their own series turn it off. */
+  fold?: boolean;
+  /** Last step before drawing: a view adds its own marks (period lines, overlay lines, hatching) to the option. */
+  decorate?: ((option: echarts.EChartsOption, data: ChartData) => echarts.EChartsOption) | undefined;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
@@ -298,9 +302,12 @@ export function Chart(props: {
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
-    const data = foldOther(props.data);
+    const data = props.fold === false ? props.data : foldOther(props.data);
     shown.current = data;
-    const option = chartOption(data, props.type, props.title, props.unit, !!pick.current, props.context);
+    const base = chartOption(data, props.type, props.title, props.unit, !!pick.current, props.context);
+    // A view adds its own marks (period lines, overlay lines, hatching) as the last step.
+    // The decorated option keeps the house-rule option's shape (decorators only add marks), so the image export can read it.
+    const option = props.decorate ? (props.decorate(base as unknown as echarts.EChartsOption, data) as unknown as typeof base) : base;
     c.setOption(option, { notMerge: true });
     if (props.imageSource) {
       props.imageSource.current = {
@@ -316,7 +323,7 @@ export function Chart(props: {
         },
       };
     }
-  }, [props.data, props.type, props.title, props.unit, (props.context ?? []).join("\u0000")]);
+  }, [props.data, props.type, props.title, props.unit, (props.context ?? []).join("\u0000"), props.fold, props.decorate]);
 
   return <div ref={el} className="chart" style={{ height: props.height ?? 420 }} />;
 }

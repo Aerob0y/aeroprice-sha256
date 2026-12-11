@@ -4,6 +4,38 @@
  */
 import { z } from "zod";
 
+/** Display options for one chart (C25). Each is left out when off, so a chart without options is drawn as before. */
+export const ChartView = z.object({
+  /** The series (series values, not version names) ticked in the series picker; left out = all. 1 to 7 names. */
+  series: z.array(z.string()).nullable().optional(),
+  /** Financial years shown, from and to, both included (x axis FY only). */
+  years: z.object({ from: z.string(), to: z.string() }).nullable().optional(),
+  /** "Show as index from": each series divided by its own value in this year, x 100. */
+  indexFrom: z.string().nullable().optional(),
+  /** "Today's dollars": money divided by the CPI index (cpi_index), the first year shown = 1. */
+  real: z.boolean().optional(),
+  /** Value axis: "zero" (the default) always includes zero; "auto" fits the data. */
+  axis: z.enum(["auto", "zero"]).optional(),
+  /** Show the legend (default true). */
+  legend: z.boolean().optional(),
+});
+export type ChartView = z.infer<typeof ChartView>;
+
+export const ChartOptions = ChartView.extend({
+  /** "Compare": a second copy of the chart beside this one, with its own options and versions. */
+  beside: z
+    .object({
+      view: ChartView,
+      /** The second chart's versions (its Version filter); null = the same as the first chart. */
+      versions: z.array(z.string()).nullable(),
+      /** Keep the two charts' year ranges together. */
+      linkYears: z.boolean(),
+    })
+    .nullable()
+    .optional(),
+});
+export type ChartOptions = z.infer<typeof ChartOptions>;
+
 export const ChartSpec = z.object({
   id: z.string().min(1),
   title: z.string(),
@@ -24,6 +56,13 @@ export const ChartSpec = z.object({
   baseline: z.string().optional(),
   /** Show each series as a running total along the x axis, in x order. Off when left out. */
   cumulative: z.boolean().optional(),
+  /**
+   * Show a comparison instead of the levels (C08). "difference": this version's sums less the baseline's, by category;
+   * this version is the first value of the Version filter that is not the baseline (Base when there is no filter).
+   */
+  compare: z.object({ baseline: z.string().min(1), mode: z.enum(["difference"]) }).nullable().optional(),
+  /** The Chart options panel (C25): how the chart's own sums are shown. Optional, so older charts load unchanged. */
+  options: ChartOptions.nullable().optional(),
 });
 export type ChartSpec = z.infer<typeof ChartSpec>;
 
@@ -59,4 +98,6 @@ export interface ChartData {
    * series order. Shown in their own line and table column, never as a category among the years.
    */
   allYears?: (string | null)[];
+  /** Set when the values are a difference (ChartSpec `compare`): this version less the baseline. */
+  difference?: { version: string; baseline: string };
 }

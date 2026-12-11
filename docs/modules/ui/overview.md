@@ -10,7 +10,8 @@ flowchart LR
   S --> H[Undo history]
 ```
 
-Tabs: Start (dummy airport, open a saved file, templates); then one tab per result (explore and chart), grouped in
+Tabs: Start (dummy airport, open a saved file, templates), Key charts (ready-made views from the chart catalogue,
+see `../graphing/detail.md`), on the top row next to Start; then one tab per result (explore and chart), grouped in
 sections in the order the model flows: **Inputs** (Traffic, Opex, Capex, Assets, Asset classes, Parameters,
 Allocators), **Allocation** (Allocation, Opex allocated, Capex allocated, Charge volumes) and **Pricing** (asset base,
 building blocks, periods, prices, and any newer result); on the right, Data (upload, columns, hierarchies, issues, cell
