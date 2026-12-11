@@ -290,7 +290,7 @@ describe("tab bar", () => {
     expect(sectionOf("price_build_up")).toBe("Pricing");
     expect(sectionOf("something_new")).toBe("Pricing");
     expect(tabSections([...nodes, "zzz_new"])[2]!.nodes.at(-1)).toBe("zzz_new");
-    // No section is longer than fits one row at 1024 px today (eight tabs at most); longer rows wrap.
-    for (const s of sections) expect(s.nodes.length).toBeLessThanOrEqual(8);
+    // Inputs and Allocation fit one row at 1024 px (eight tabs at most); Pricing, which every new result joins, wraps.
+    for (const s of sections.filter((x) => x.name !== "Pricing")) expect(s.nodes.length).toBeLessThanOrEqual(8);
   });
 });

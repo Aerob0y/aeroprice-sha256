@@ -61,7 +61,8 @@ describe("mixed runs", () => {
       const run = runMix(engineFor(state), state, mix, mixState);
       expect(run.label).toBe("Board");
       expect(run.errors).toEqual({});
-      for (const [id, t] of Object.entries(full)) expect(run.results[id], id).toEqual(versionOf(t, "Board"));
+      // Nodes that compare one version with another (comparison, washup) have no other version in a mix.
+      for (const [id, t] of Object.entries(full)) if (!t.columns.some((c) => c.name === "Base version")) expect(run.results[id], id).toEqual(versionOf(t, "Board"));
     }
   });
 

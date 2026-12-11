@@ -20,8 +20,14 @@
     "allocated:opex": "869c0b8f897a523ea5404d0c86503d7b4c9449f26b9bfa601e9279c6a1e550b1",
     "building_blocks": "12ed5eeb67bc85d7eaced6fb3a946de380147e0eeb16c96de2662647d3b0345b",
     "horizon_checks": "c2ae8eeade022af83ef9a77cc77dd53ce54daffc11f4806ea629c1307019d2e9",
-    "prices": "ad3dce863fd711252457b72f1af1bf21d9bbe5d555cdf79d10f7f08b1bd1aff5",
-    "published_charges": "2c60f20febb5f6b205d7f6a0b154539fca4d9974368b63dec22b61784f523a52"
+    "prices": "40be59735b79b8e32e407d57a71985cf5ff6b7ef1b266b965b79659a6f85ab20",
+    "comparison": "c2e2b119a39e6ffc1ab3354ff87e85462693968b49b80a56712513da2cdfd81c",
+    "confirmation": "1393a6e1e3063c5c58ec46d935f750ea0edbc6207d1f5541a5e946f9baccb316",
+    "price_build_up": "5916cde0d668a1da94848cd2a34648c3f69eb6041bea4771a0e733545f266fc4",
+    "price_path": "4bdec866062d1f199c1a6c6b2a207d02e5cdf0bec66ccf415e48da409303dbd2",
+    "published_charges": "2c60f20febb5f6b205d7f6a0b154539fca4d9974368b63dec22b61784f523a52",
+    "residual_rab": "aba6b20bdde09b42e84c1a8f265e44057e14f2c21deacb43f6889903eba95023",
+    "washup": "33851eaf38cb552c59e1543df443217623ae9fb532e4d65a5b3fce682fe5e69a"
   },
   "sample": {
     "version": "Base",

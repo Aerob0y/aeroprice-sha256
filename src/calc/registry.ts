@@ -5,12 +5,18 @@ import { allocatedId, allocatedNode, allocationNode } from "./nodes/allocation.j
 import { ASSET_ROLL, assetRollNode } from "./nodes/assetRoll.js";
 import { buildingBlocks } from "./nodes/buildingBlocks.js";
 import { chargeVolumesNode } from "./nodes/chargeVolumes.js";
+import { comparisonNode } from "./nodes/comparison.js";
+import { confirmationNode } from "./nodes/confirmation.js";
 import { horizonChecksNode } from "./nodes/horizonChecks.js";
 import { inputNodeId, inputNodes } from "./nodes/inputs.js";
 import { OPEX_FORECAST, opexForecastNode } from "./nodes/opexForecast.js";
 import { periodsNode } from "./nodes/periods.js";
-import { pricesNode } from "./nodes/prices.js";
+import { priceBuildUpNode } from "./nodes/priceBuildUp.js";
+import { AGREED_PRICES, makePricePathNode, PRICE_PATHS } from "./nodes/pricePath.js";
+import { makePricesNode, PAST_PRICES } from "./nodes/prices.js";
 import { publishedChargesNode } from "./nodes/publishedCharges.js";
+import { residualRabNode } from "./nodes/residualRab.js";
+import { makeWashupNode } from "./nodes/washup.js";
 import { timegrid } from "./nodes/timegrid.js";
 import { volumes } from "./nodes/volumes.js";
 
@@ -40,15 +46,24 @@ export function modelNodes(datasets: Readonly<Record<string, Table>>): CalcNode[
   }
   const charges = has(datasets.charges, "Charge", "Basis") && !!datasets.traffic?.columns.some((c) => c.role === "fact");
   if (charges) nodes.push(chargeVolumesNode);
-  // The pricing chain: asset roll-forward, assets allocated, building blocks, prices.
+  // The pricing chain: asset roll-forward, assets allocated, building blocks, prices, then the nodes that check and compare prices.
   const allocation = nodes.includes(allocationNode);
   const pricing = allocation && has(datasets.parameters, "Parameter", "Value") && has(datasets.assets, "Asset ID", "Opening book value") && has(datasets.asset_classes, "Life years") && has(datasets.capex, "Amount", "Commissioning date") && has(datasets.opex, "Amount", "Pool");
   if (pricing) {
     const otherRevenue = nodes.some((n) => n.id === allocatedId("other_revenue"));
     nodes.push(assetRollNode, allocatedNode(ASSET_ROLL, ASSET_ROLL), buildingBlocks(otherRevenue));
+    // Locked years: when a past_prices dataset (with a Charge and its facts) is loaded, prices also read it.
+    const past = has(datasets[PAST_PRICES], "Charge") && nodes.some((n) => n.id === inputNodeId(PAST_PRICES));
     if (charges) {
-      nodes.push(periodsNode, pricesNode, horizonChecksNode(opexSource));
+      nodes.push(periodsNode, makePricesNode(past), horizonChecksNode(opexSource));
       if (has(datasets.published_charges, "Published charge", "Charge")) nodes.push(publishedChargesNode);
+      nodes.push(priceBuildUpNode, confirmationNode);
+      // The price path reads the path targets and typed agreed prices only when those datasets are loaded.
+      const loaded = (name: string, col: string) => has(datasets[name], col) && nodes.some((n) => n.id === inputNodeId(name));
+      nodes.push(makePricePathNode({ paths: loaded(PRICE_PATHS, "Target"), agreed: loaded(AGREED_PRICES, "Charge") }));
+      // Residual RAB: one long path over every pricing period and the asset base it leaves.
+      nodes.push(residualRabNode);
+      if (has(datasets.versions, "Version", "Parent")) nodes.push(comparisonNode, makeWashupNode(past, otherRevenue));
     }
   }
   return nodes;

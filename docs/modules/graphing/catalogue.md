@@ -28,7 +28,7 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 | --- | --- | --- | --- | --- | --- |
 | [C01](#c01-price-per-unit-over-time) | Price per unit over time | Prices | Now | High | #42 |
 | [C02](#c02-average-price-per-passenger) | Average price per passenger | Prices | Now | High | #42 |
-| [C03](#c03-whats-in-the-price) | What's in the price | Prices | Now | High | #43 |
+| [C03](#c03-whats-in-the-price) | What's in the price | Prices | Built (GRA-018, CALC-BUP-001) | High | #43 |
 | [C04](#c04-required-revenue-by-building-block) | Required revenue by building block | Required revenue | Now | High | #44 |
 | [C05](#c05-price-bridge-between-two-versions) | Price bridge between two versions | Prices | Re-pricing runs | High | #46 |
 | [C06](#c06-capex-against-passengers) | Capex against passengers | Prices | Re-pricing runs | Medium | #46 |
@@ -48,7 +48,7 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 | [C20](#c20-wacc-and-cpi-over-time) | WACC and CPI over time | Parameters | Now | Low | #9 (built for parameters with dated values: GRA-017) |
 | [C21](#c21-one-asset-under-each-capital-charge-profile) | One asset under each capital-charge profile | Depreciation | Step 5 tilt switches | Medium | #32 |
 | [C22](#c22-options-side-by-side) | Options side by side | Depreciation | Step 5 tilt switches | High | #13 |
-| [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Step 5 | Medium | #33 |
+| [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Built for the price path (GRA-019, CALC-PATH-002); tilt half waits for step 5 tilt switches | Medium | #33 |
 | [C24](#c24-irr-against-wacc) | IRR against WACC | ComCom | Step 6 | High | #21 |
 | [C25](#c25-chart-options-filter-and-compare) | Chart options: filter and compare | Every chart | Now | High | #41 |
 | [C26](#c26-download-image) | Download image | Every chart | Now | High | #7 (built: GRA-016) |

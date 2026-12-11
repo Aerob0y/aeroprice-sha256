@@ -8,7 +8,7 @@ import type { ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, BLANK, columnValues, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
 import { totals } from "../../graphing/totals.js";
-import { isRate, measureIsRate, unitWords } from "../../graphing/units.js";
+import { isRate, measureIsRate, rowUnit, unitWords } from "../../graphing/units.js";
 import Decimal from "decimal.js";
 import { chartContext, exportFileName } from "../../graphing/context.js";
 import { Chart, type ChartImageSource } from "./Chart.js";
@@ -29,6 +29,8 @@ export function pct(v: string | null): string {
 export const fmtIn = (unit: string | null | undefined) => (isRate(unit) && !String(unit).includes("%") ? pct : fmt);
 
 export function defaultSpec(table: Table, node: string, title: string): ChartSpec {
+  if (node === "price_build_up") return priceBuildUpSpec(table, title);
+  if (node === "price_path") return pricePathSpec(table, title);
   const facts = table.columns.filter((c) => c.role === "fact");
   const dims = table.columns.filter((c) => c.role === "dimension" && c.name !== "Version" && c.name !== "FY");
   const versions = distinct(table, "Version");
@@ -39,6 +41,10 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
   const measure = facts[0]?.name ?? "";
   // Rates and shares are never added up by default (GRA-017): lines, or side-by-side bars.
   const rate = measure !== "" && measureIsRate(table, measure);
+  // A measure whose unit is read from a column other than Basis (e.g. "see Unit") starts on that column's first value (GRA-010).
+  const unitColumn = measure !== "" ? rowUnit(table, measure).column : null;
+  const units = unitColumn && unitColumn !== "Basis" ? distinct(table, unitColumn) : [];
+  const firstUnit = units.find((u) => /000$/.test(u)) ?? units[0];
   if (node === "input:allocators" && table.columns.some((c) => c.name === "From") && table.columns.some((c) => c.name === "To")) {
     // One pool's shares by destination, one bar per year (or "All years"): never two years or pools added.
     const from = distinct(table, "From")[0];
@@ -60,6 +66,7 @@ export function defaultSpec(table: Table, node: string, title: string): ChartSpe
       ...(pools[0] ? { Pool: [pools[0]] } : {}),
       // Never stack different units: charge volumes start on passenger charges only.
       ...(node === "charge_volumes" || node === "prices" ? { Basis: ["Passengers"] } : {}),
+      ...(unitColumn && firstUnit !== undefined ? { [unitColumn]: [firstUnit] } : {}),
     },
     drill: h ? { hierarchy: h.name, path: [] } : null,
     // Prices are rates: never stack them.
@@ -77,6 +84,51 @@ function withBaseline(spec: ChartSpec, baseline: string | undefined): ChartSpec 
 function withCumulative(spec: ChartSpec, on: boolean): ChartSpec {
   const { cumulative: _old, ...rest } = spec;
   return on ? { ...rest, cumulative: true } : rest;
+}
+
+/**
+ * Preset for "What's in the price" (chart C03, GRA-018): one charge's price stacked by building block, by FY.
+ * Revaluation is negative, so it stacks below zero; the stack's total is the price.
+ */
+export function priceBuildUpSpec(table: Table, title: string): ChartSpec {
+  const versions = distinct(table, "Version");
+  const version = versions.find((v) => v === "Base") ?? versions[0];
+  // The first passenger charge priced in every year (not a levy that starts later), else the first passenger charge, else the first charge.
+  const pax = [...new Set(table.rows.filter((r) => r.Basis === "Passengers").map((r) => String(r.Charge)))].sort(naturalSort);
+  const zeroSomewhere = new Set(table.rows.filter((r) => r.Version === version && Number(r.Price) === 0).map((r) => String(r.Charge)));
+  const charge = pax.find((c) => !zeroSomewhere.has(c)) ?? pax[0] ?? distinct(table, "Charge")[0];
+  return {
+    id: `price_build_up:${Date.now()}`,
+    title,
+    node: "price_build_up",
+    measure: "Part of price",
+    x: "FY",
+    series: "Block",
+    filters: { ...(version ? { Version: [version] } : {}), ...(charge ? { Charge: [charge] } : {}) },
+    drill: null,
+    type: "stacked",
+  };
+}
+
+/**
+ * Preset for "Balance carried forward" (chart C23, GRA-019): the price path balance by FY, stacked by end point,
+ * for the first version on a path other than the model's (else Base, else the first version).
+ */
+export function pricePathSpec(table: Table, title: string): ChartSpec {
+  const onPath = [...new Set(table.rows.filter((r) => r.Target !== "model").map((r) => String(r.Version)))].sort(naturalSort);
+  const versions = distinct(table, "Version");
+  const version = onPath[0] ?? versions.find((v) => v === "Base") ?? versions[0];
+  return {
+    id: `price_path:${Date.now()}`,
+    title,
+    node: "price_path",
+    measure: "Closing balance",
+    x: "FY",
+    series: "End point",
+    filters: version ? { Version: [version] } : {},
+    drill: null,
+    type: "stacked",
+  };
 }
 
 function distinct(table: Table, col: string): string[] {

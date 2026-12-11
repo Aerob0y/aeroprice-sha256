@@ -30,6 +30,15 @@
  *                     - closing value of the last year on the period's last day ]
  *   additions       = closing - opening - revaluation + depreciation (net of disposals)
  * and revenue (price x volume) is discounted from its revenue date.
+ *
+ * Locked years (CALC-PRC-012..014): when a `past_prices` dataset is loaded, a
+ * year with a row for the charge keeps its set price and earns its known
+ * revenue (the Revenue given, else set price x volume). It carries no weight in
+ * the solve; its known revenue is netted off the requirement:
+ *   First price  = 1000 x (PV(requirement) - PV(known revenue)) / PV(unlocked volume x index)
+ * so the remaining years recover whatever makes the whole period's PV zero:
+ * an implicit wash-up of past over- or under-recovery. In a weighted group a
+ * locked member drops out of that year's weighted units.
  */
 import type { CalcNode } from "../../contracts/node.js";
 import type { Table } from "../../contracts/table.js";
@@ -39,10 +48,12 @@ import { intSetting, stringSetting } from "../settings.js";
 import { fyLabel } from "../time.js";
 import { BUILDING_BLOCKS } from "./buildingBlocks.js";
 import { CHARGE_VOLUMES } from "./chargeVolumes.js";
-import { inputNodeId } from "./inputs.js";
+import { ALL_YEARS, inputNodeId } from "./inputs.js";
 import { parsePeriods, periodClock, PERIODS, TIMING_SETTINGS, type PricingPeriod, type YearTimes } from "./periods.js";
 
 export const PRICES = "prices";
+/** The optional dataset of locked years: set price and/or known revenue by version, year and charge. */
+export const PAST_PRICES = "past_prices";
 const ZERO = new Decimal(0);
 const ONE = new Decimal(1);
 
@@ -199,13 +210,37 @@ export function priceIndex(
   return out;
 }
 
-export const pricesNode: CalcNode = {
+interface Locked {
+  price: Decimal | null;
+  revenue: Decimal | null;
+}
+
+/** Locked years from `input:past_prices`, by version, year and charge. A row with neither price nor revenue locks nothing; undated rows and unknown charges are errors. */
+export function lockedYears(table: Table | undefined, charges: ReadonlySet<string>): Map<string, Locked> {
+  const out = new Map<string, Locked>();
+  if (!table) return out;
+  const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : new Decimal(String(v)));
+  for (const r of table.rows) {
+    const charge = String(r.Charge ?? "");
+    const price = num(r.Price);
+    const revenue = num(r.Revenue);
+    if (price === null && revenue === null) continue; // nothing to lock: a child version can blank a parent's row to unlock the year
+    if (!charges.has(charge)) throw new Error(`past_prices: "${charge}" (${String(r.Version)}) is not a charge in charges`);
+    if (r.FY === null || r.FY === undefined || r.FY === ALL_YEARS) throw new Error(`past_prices: the row for "${charge}" (${String(r.Version)}) has no date; a locked year needs one`);
+    out.set(JSON.stringify([String(r.Version), String(r.FY), charge]), { price, revenue });
+  }
+  return out;
+}
+
+/** The prices node; with `pastPrices` it also reads `input:past_prices` and holds its years locked. */
+export function makePricesNode(pastPrices: boolean): CalcNode {
+  return {
   id: PRICES,
-  version: 7,
+  version: 8,
   reads: {
     datasets: ["charges"],
     settings: ["priceEscalation", "firstFY", "lastFY", ...TIMING_SETTINGS],
-    nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters")],
+    nodes: [BUILDING_BLOCKS, CHARGE_VOLUMES, PERIODS, inputNodeId("parameters"), ...(pastPrices ? [inputNodeId(PAST_PRICES)] : [])],
   },
   run({ datasets, settings, nodes }) {
     const escalation = stringSetting(settings, "priceEscalation");
@@ -245,6 +280,7 @@ export const pricesNode: CalcNode = {
     const rows: Table["rows"] = [];
     const terms = new Map(datasets.charges!.rows.map((c) => [String(c.Charge), chargeTerms(c, firstFY, lastFY, clock, globalPeriods)]));
     const groups = pricingGroups(datasets.charges!);
+    const locked = lockedYears(nodes[inputNodeId(PAST_PRICES)], new Set(terms.keys()));
     for (const g of groups) {
       const [head, ...rest] = g.members.map((m) => terms.get(m.charge)!);
       const same = (t: ChargeTerms) => t.basis === head!.basis && t.firstCharge === head!.firstCharge && t.profile === head!.profile && t.holdOnZero === head!.holdOnZero && JSON.stringify(t.periods) === JSON.stringify(head!.periods);
@@ -271,7 +307,17 @@ export const pricesNode: CalcNode = {
             const vols = g.members.map((m) => volume.get(JSON.stringify([version, y.fy, m.charge])) ?? ZERO);
             // Weighted units: each member's volume times its weight (an unweighted charge counts its volume as is).
             const units = g.members.map((m, i) => (m.weight ? vols[i]!.times(m.weight) : vols[i]!));
+            // Locked members (CALC-PRC-012): known revenue, and a set price (else the price that revenue implies).
+            const locks = g.members.map((m, i) => {
+              const lock = locked.get(JSON.stringify([version, y.fy, m.charge]));
+              if (!lock) return null;
+              const known = lock.revenue ?? lock.price!.times(vols[i]!).dividedBy(1000);
+              return { known, price: lock.price ?? (vols[i]!.isZero() ? ZERO : known.times(1000).dividedBy(vols[i]!)) };
+            });
             return {
+              locks,
+              known: locks.reduce((s, l) => (l ? s.plus(l.known) : s), ZERO),
+              openUnits: units.reduce((s, u, i) => (locks[i] ? s : s.plus(u)), ZERO),
               ...y,
               discount: df(y.discountYears),
               index: index.get(y.fy)!,
@@ -301,15 +347,20 @@ export const pricesNode: CalcNode = {
             return pv.times(share);
           };
           const pvReq = cashFlowForm ? cashFlowPV() : lines.reduce((s, l) => s.plus(l.req.times(l.discount)), ZERO);
-          const pvUnits = lines.reduce((s, l) => s.plus(l.unitTotal.times(l.index).times(l.discount)), ZERO);
-          if (pvUnits.isZero() && !pvReq.isZero()) throw new Error(`prices: ${groupName} has costs to recover in ${period} (${version}) but no volume`);
+          // Known revenue of locked years is netted off (on the revenue dates); locked units carry no weight (CALC-PRC-013).
+          const pvKnown = lines.reduce((s, l) => s.plus(l.known.times(l.discount)), ZERO);
+          const toSolve = pvReq.minus(pvKnown);
+          const pvUnits = lines.reduce((s, l) => s.plus(l.openUnits.times(l.index).times(l.discount)), ZERO);
+          const open = lines.some((l) => l.locks.some((x) => !x));
+          if (open && pvUnits.isZero() && !toSolve.isZero()) throw new Error(`prices: ${groupName} has costs to recover in ${period} (${version}) but no volume`);
           // The price of one (weighted) unit; a member's price is that times its weight.
-          const first = pvUnits.isZero() ? ZERO : pvReq.times(1000).dividedBy(pvUnits);
+          const first = pvUnits.isZero() ? ZERO : toSolve.times(1000).dividedBy(pvUnits);
           g.members.forEach((m, i) => {
             const out = byCharge.get(m.charge) ?? [];
             for (const l of lines) {
               const unitPrice = first.times(l.index);
-              const price = m.weight ? unitPrice.times(m.weight) : unitPrice;
+              const lock = l.locks[i];
+              const price = lock ? lock.price : m.weight ? unitPrice.times(m.weight) : unitPrice;
               // A weighted member is shown with its part of the group's requirement: its share of the year's weighted units.
               const part = (v: Decimal) => (g.members.length === 1 ? v : l.unitTotal.isZero() ? v.dividedBy(g.members.length) : v.times(l.units[i]!).dividedBy(l.unitTotal));
               out.push({
@@ -320,13 +371,14 @@ export const pricesNode: CalcNode = {
                 Recovers: end,
                 Basis: c.basis,
                 Price: price.toString(),
-                Revenue: price.times(l.vols[i]!).dividedBy(1000).toString(),
+                Revenue: (lock ? lock.known : price.times(l.vols[i]!).dividedBy(1000)).toString(),
                 "Revenue requirement": part(l.req).toString(),
                 "Other revenue": part(l.other).toString(),
                 Volume: l.vols[i]!.toString(),
                 "Price index": l.index.toString(),
                 Tilt: chargeTilt(params, version, l.fy, m.charge).toString(),
                 "Discount factor": l.discount.toString(),
+                Locked: lock ? "Yes" : "No",
               });
             }
             byCharge.set(m.charge, out);
@@ -353,8 +405,13 @@ export const pricesNode: CalcNode = {
         { name: "Price index", role: "fact", type: "decimal", unit: "index" },
         { name: "Tilt", role: "fact", type: "decimal", unit: "rate" },
         { name: "Discount factor", role: "fact", type: "decimal", unit: "factor" },
+        { name: "Locked", role: "attribute", type: "string" },
       ],
       rows,
     };
   },
-};
+  };
+}
+
+/** The prices node without locked years (no `past_prices` dataset loaded). */
+export const pricesNode: CalcNode = makePricesNode(false);

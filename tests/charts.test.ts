@@ -4,7 +4,7 @@ import { inputNodeId } from "../src/calc/nodes/inputs.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate, columnValues, financialYearLabel, runningTotal, toCsv } from "../src/graphing/aggregate.js";
 import { ChartSpec as ChartSpecSchema } from "../src/contracts/chart.js";
-import { axisScale, unitWords } from "../src/graphing/units.js";
+import { axisScale, rowUnit, unitWords } from "../src/graphing/units.js";
 import { sum, totals } from "../src/graphing/totals.js";
 import { defaultSpec, pct } from "../src/app/components/Explorer.js";
 import { datedParameters, parameterRows } from "../src/app/components/ParametersView.js";
@@ -99,7 +99,11 @@ describe("units", () => {
     for (const node of engine.order) {
       const table = engine.result(node);
       for (const f of table.columns.filter((c) => c.role === "fact")) {
-        expect(subtitle(node, { measure: f.name }), `${node} ${f.name}`).not.toMatch(/NZD000|\$000|by basis|see Unit|unit of basis/i);
+        // A measure in per-row units is charted on one unit at a time (GRA-010), here the first.
+        const col = rowUnit(table, f.name).column;
+        const spec = defaultSpec(table, node, node);
+        const filters = col && !spec.filters[col] ? { ...spec.filters, [col]: [String(table.rows.find((r) => r[col] !== null && r[col] !== undefined)?.[col] ?? "")] } : spec.filters;
+        expect(subtitle(node, { measure: f.name, filters }), `${node} ${f.name}`).not.toMatch(/NZD000|\$000|by basis|see Unit|unit of basis/i);
       }
     }
     expect(subtitle(inputNodeId("capex"))).toMatch(/^\$m|^\$k/);
