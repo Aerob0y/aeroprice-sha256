@@ -2,9 +2,10 @@
  * The app shell. Holds the model state (with undo), sends it to the engine in the
  * background, and shows one tab per part of the model.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ChartSpec } from "../contracts/chart.js";
 import { AppState, applyEdit, emptyState, openAppState, toModelState, type Edit } from "../state/app.js";
+import { CPI_NODE, fromAddress, toAddress } from "../graphing/options.js";
 import { saveAero } from "../storage/aero.js";
 import { DataTab } from "./components/DataTab.js";
 import { defaultSpec, Explorer } from "./components/Explorer.js";
@@ -19,9 +20,15 @@ type Tab = "start" | "data" | "views" | `ds:${string}` | "charts" | "settings" |
 export function App() {
   const [history, setHistory] = useState<AppState[]>([southlakeAppState()]);
   const state = history[history.length - 1]!;
-  const [tab, setTab] = useState<Tab>("start");
+  // The page address holds the tab and the chart shown on it (GRA-OPT-003), so a link or a reload opens it as it was.
+  const [address] = useState(() => fromAddress(typeof location === "undefined" ? "" : location.hash));
+  const [tab, setTab] = useState<Tab>(() => (address.tab && /^(start|data|views|charts|settings|audit|ds:.+)$/.test(address.tab) ? (address.tab as Tab) : "start"));
   const [selected, setSelected] = useState<string | null>(null);
-  const [specs, setSpecs] = useState<Record<string, ChartSpec>>({});
+  const [specs, setSpecs] = useState<Record<string, ChartSpec>>(() => (address.spec && address.tab === `ds:${address.spec.node}` ? { [address.spec.node]: address.spec } : {}));
+  const shownSpec = tab.startsWith("ds:") ? (specs[tab.slice(3)] ?? null) : null;
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.history?.replaceState === "function") window.history.replaceState(null, "", toAddress(tab, shownSpec));
+  }, [tab, shownSpec]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -81,7 +88,7 @@ export function App() {
           const table = result?.results[node];
           if (!table) return <p className="hint">{result?.report.errors[node] ?? "No results for this yet."}</p>;
           const spec = specs[node] ?? defaultSpec(table, node, nodeTitle(node));
-          return <Explorer table={table} spec={spec} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
+          return <Explorer table={table} spec={spec} cpi={result?.results[CPI_NODE]} onChange={(s) => setSpecs({ ...specs, [node]: s })} onSave={(s) => apply({ kind: "saveChart", chart: { ...s, id: `${node}:${state.charts.length + 1}:${s.title}` } })} />;
         })()}
         {tab === "charts" && (
           <div className="saved">
@@ -91,7 +98,7 @@ export function App() {
               return (
                 <section key={c.id} className="panel">
                   <div className="row"><span className="spacer" /><button className="link" onClick={() => apply({ kind: "removeChart", id: c.id })}>Remove</button></div>
-                  {table ? <Explorer table={table} spec={c} onChange={(s) => apply({ kind: "saveChart", chart: s })} /> : <p className="hint">The data for this chart is not available.</p>}
+                  {table ? <Explorer table={table} spec={c} cpi={result?.results[CPI_NODE]} onChange={(s) => apply({ kind: "saveChart", chart: s })} /> : <p className="hint">The data for this chart is not available.</p>}
                 </section>
               );
             })}

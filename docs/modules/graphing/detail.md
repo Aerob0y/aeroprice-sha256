@@ -128,3 +128,40 @@ How they are built:
   house-rules lane.
 - The calc-side comparison of prices and the revenue requirement between two versions (#15) is a separate
   calculation node on PR 60; it is not on this branch, so this option is built only from the chart's own sums.
+
+### Chart options panel (C25; #41)
+
+- Every explorer chart (each results tab and each saved chart) has a "Chart options" panel above it, open by default
+  on screens 900 px or wider and closed on narrower ones. Its summary line names the pick ("Chart options: Base,
+  Board · FY2027-FY2031 · index FY2027 = 100"). The Key charts views keep their own pickers and have no panel.
+- The options are one optional `ChartSpec` field, `options` (`ChartView` plus `beside` for Compare), so charts saved
+  before it load unchanged and are drawn as before. Every option is left out when off. The transforms are in
+  `src/graphing/options.ts` (`applyView`), applied after `aggregate` to the chart's own sums, in this order: series
+  pick, today's dollars, index, years. The panel and the two drawing options (legend, axis range) are in
+  `src/app/components/ChartOptions.tsx`; legend and axis go through the chart's `decorate` hook, so `Chart.tsx` is
+  unchanged. The numbers table and Export CSV show what the chart shows (after the options).
+- **Series picker**: a drop-down of tick boxes over the series values (each version of a ticked value is kept). With
+  seven or fewer series all start ticked; with more, none is picked (the chart folds into "Other" as before) and the
+  first tick starts a pick of one. A box that would leave none ticked, or tick an eighth, is disabled.
+- **Versions**: the same drop-down, writing the chart's Version filter (the Version chips under the controls stay
+  and show the same choice).
+- **Years**: from and to drop-downs and two range sliders (first year, last year) in the panel. These are a separate
+  control from the ECharts zoom slider under the x axis, which still zooms within the years shown; linking the
+  ECharts slider to the saved years would need a change to the shared `Chart.tsx`, left for after the house-rules
+  lane (PR 61) has landed its changes there. Years apply when the x axis is FY.
+- **Index from**: divides each series by its own value in that year x 100, with Decimal at the 20 significant digits
+  `aggregate` uses. A series with no value or zero there is left out with a note under the panel.
+- **Today's dollars**: only for money measures (a unit with "$" or a currency code such as NZD000; "first-year" units
+  are already real). The index is `cpi_index` (CALC-CPI) of the series' version (for a change-from-baseline chart,
+  the version shown, not the baseline), rebased so the first year shown is 1, as the catalogue says. A year with no
+  CPI index is left empty with a note. The unit reads "NZD000 in FY2028 dollars".
+- **Axis range**: "Start at zero" (the default, the chart as before) or "Auto (fit the data)" (ECharts `scale`).
+- **Right axis for a second unit**: not built. An explorer chart adds up one measure, which has one unit, so every
+  series shares an axis. It is needed once a chart mixes units (per-row units arrive with the house-rules lane, PR 61).
+- **Compare**: a tick box that opens a second copy beside the first (stacked on narrow screens), with its own panel,
+  options and versions (`options.beside`); it starts as a copy of the first chart's options with years linked.
+  Measure, split, filters, drill and chart type are shared. "Link years" copies a change of years to both.
+- **Page address**: the hash holds the tab and the chart spec shown on it as JSON (`#tab=ds:input:capex&chart=...`),
+  written with `history.replaceState` on every change, so a reload or a copied link opens the same chart. Only the
+  results tabs carry a chart (the saved charts are in the model file). An address with a bad spec is ignored. The
+  model itself is not in the address: a link opens on the model loaded at start (Southlake Regional).
