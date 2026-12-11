@@ -76,3 +76,78 @@ can be compared side by side: a child version holds only its tilt rows and inher
 A dated row applies to that financial year's step (the first year of a period has no step, so its tilt is unused);
 an undated row applies to every year. The `prices` result shows the tilt of each year in its `Tilt` column. Southlake
 has a `Tilt -2%` version, a child of Base with one row, `Tilt` = -0.02, priced next to Base.
+
+## Asset roll-forward
+
+Each asset line rolls forward one year at a time: opening + additions + revaluation - depreciation - disposals =
+closing, and next year's opening is this year's closing. Nothing is computed in closed form from the base year, so
+revaluation and depreciation cannot drift apart (CALC-AST-006 checks this on every Southlake version).
+
+**First-year depreciation.** The `firstYearDepreciation` setting picks when capex starts depreciating:
+
+| Value | Commissioning year | Later years | Last year |
+| --- | --- | --- | --- |
+| `next-year` (default) | none | value / remaining life | the rest |
+| `half-year` | value x 0.5 / life | value / remaining life (life - 0.5, then one less a year) | the last half year |
+| `full-year` | value / life | value / remaining life | the rest |
+
+Value is opening + revaluation, plus the additions in the commissioning year when that year is depreciated. Under
+`half-year` an asset with a 4-year life is depreciated over five financial years (half, four full, ... , half), and
+the year whose remaining life is at most the years depreciated takes the whole value, so every convention ends at
+exactly zero. The setting is global, not per version: it is an accounting convention, not a pricing option.
+Existing assets are already part way through their lives and are not affected.
+
+Choice made: aeroprice has only straight-line and no-depreciation methods. For diminishing value the reference
+convention is rate / 2 in the commissioning year and then the full rate; that applies when a diminishing-value
+method is added.
+
+**Revaluation by pool.** A class marked Revalued is indexed by CPI on the opening value. Parameter rows switch this
+off (or back on) by pool, version and year, in the same way as price tilts:
+
+- `Revalue: <pool>`, for example `Revalue: Commercial` = 0, stops revaluation for lines that start in that pool;
+- `Revalue` = 0 stops it for every pool that has no row of its own;
+- no row means 1 (revalue); a dated row applies to that year only and wins over an undated one.
+
+So a child version can run development-charge assets on an unindexed RAB by holding one row. CPI must be given for
+every model year of a version that has revalued lines; a missing year stops the run with an error instead of
+quietly giving no revaluation.
+
+Choice made: the switch is by **pool**, the Pool attribute each asset and capex line starts in, not by end point.
+The roll-forward runs per line before allocation, and an end point usually receives parts of several pools, so a
+per-end-point switch would need revaluation to move after allocation. Pools are where development-charge assets
+would be kept apart, so a pool switch covers the example in the issue.
+
+**Asset charge profiles.** How a line's value is recovered over its remaining life, chosen per version with
+undated parameter rows (a child version inherits them and can override any one):
+
+| Parameter | Value | Meaning |
+| --- | --- | --- |
+| `Asset profile: Straight` / `Tilted` / `Level` / `Indexed` | 1 picks it, 0 does not | none at 1 = Straight |
+| `Asset profile growth` | rate, default 0 | Tilted: depreciation growth g; Indexed: charge growth |
+| `Asset profile index: CPI` | 1 or 0 (default) | Indexed: grow the charge by each year's CPI instead of the growth |
+| `Asset profile existing assets` | 1 or 0 (default) | also profile existing assets over their remaining life |
+| `Asset profile recut` | 1 (default) or 0 | re-cut the annuity every year from the value left at that year's WACC, or fix it in its first year |
+| `Asset profile from` | a year such as 2030 | first financial year profiled; straight line before |
+
+- **Tilted**: depreciation = value x years / S, S = ((1 + g)^m - 1) / g, m the remaining life (straight line at
+  g = 0). Depreciation then grows by g a year and the total is the value.
+- **Level and Indexed**: an annuity. F = sum of p_k G_k (1 + r)^-T_k over the remaining life split into this year's
+  part (p_0: 1, or 0.5 in a half-year commissioning year), whole years and any final part year, with mid-points T_k
+  and index G_k. Charge C = V / F, closing = V (1 + r)^p_0 - C p_0 (1 + r)^(p_0 / 2), depreciation balances. V is
+  the opening value plus any additions depreciated this year; revaluation is not added to V but taken out through
+  depreciation, so the building block (depreciation - revaluation + WACC x opening) stays the annuity charge. With an
+  index, depreciation can be negative early on. CPI beyond the model horizon holds the last model year's rate.
+- With recut 0, the charge set in the line's first profiled year is kept (indexed), the value rolls at each year's
+  WACC, and the last year of life writes off what is left.
+- **Carried forward** (an `asset_roll` column) = closing under the profile - closing the line would have under
+  straight line with the same convention and revaluation. It is 0 under Straight.
+
+Choices made:
+
+- Profile options are undated (a dated row is an error): a profile changing part way through an asset's life is
+  better expressed with `Asset profile from`.
+- "CPI x the asset's own volume growth" is not built. It needs a decision on which units pay for a pool's assets
+  (the charges recovering its end points have different bases, and a year with no volume, such as turboprop in
+  FY2031, makes growth undefined). Asking for it stops the run with "not built yet".
+- aeroprice has one asset book, so the profile changes the pricing RAB, and also tax depreciation (which equals
+  regulatory depreciation in aeroprice today).

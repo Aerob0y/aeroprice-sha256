@@ -78,7 +78,7 @@ describe("asset roll-forward", () => {
   const run = (a = assets(), x = capex([])) =>
     assetRollNode.run({
       datasets: {},
-      settings: { firstFY: 2028, lastFY: 2030, yearEndMonth: 6 },
+      settings: { firstFY: 2028, lastFY: 2030, yearEndMonth: 6, firstYearDepreciation: "next-year" },
       nodes: { [inputNodeId("assets")]: a, [inputNodeId("asset_classes")]: classes, [inputNodeId("capex")]: x, [inputNodeId("parameters")]: params() },
     }).rows;
   const line = (rows: Table["rows"], asset: string) => rows.filter((r) => r.Asset === asset).map((r) => [r.FY, r.Opening, r.Additions, r.Revaluation, r.Depreciation, r.Disposals, r.Closing]);

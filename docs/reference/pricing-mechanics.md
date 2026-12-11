@@ -201,8 +201,9 @@ deducted from the revenue requirement.
 - Revaluation interacting with a closed-form (non-recursive) depreciation projection breaks the roll-forward
   (section 15).
 
-**aeroprice today.** CALC-AST-003: classes marked Revalued revalue by CPI × opening value. No per-till/allocation
-on/off flag yet.
+**aeroprice today.** CALC-AST-003: classes marked Revalued revalue by CPI × opening value. CALC-AST-007 switches it
+on or off by pool, version and year (`Revalue: <pool>` parameters); CALC-AST-008 makes a CPI gap in any model year an
+error.
 
 ---
 
@@ -371,7 +372,8 @@ vintages, opex, tax and uneven volume growth all sit outside it, so it still doe
 passenger. Section 11 is the exact method at till level. Use asset-level profiles for presentation or policy reasons
 (e.g. recover a new terminal level in real terms), not to get a flat price.
 
-**aeroprice today.** Straight line only (CALC-AST-001/002). STATUS step 5 lists "tilt switches".
+**aeroprice today.** Straight, Tilted, Level and Indexed (fixed or CPI) profiles per version through `Asset profile`
+parameters, with "carried forward from straight line" (CALC-AST-009 to 012). CPI x units is not built yet.
 
 ---
 
@@ -519,7 +521,8 @@ weights and assembled published charges are not built.
 - **First-year depreciation**: half a year in the commissioning year (one model, after an adviser's review) vs a full
   year (the other, inconsistent with mid-year capex). For diminishing value, half-year is `rate·A/2` then DV, not
   `1 − (1−rate)^0.5`. aeroprice: capex depreciates from the year after commissioning (CALC-AST-002), which is a third
-  convention; make it a setting.
+  convention; the `firstYearDepreciation` setting now offers all three (CALC-AST-005), and CALC-AST-006 checks
+  continuity.
 - **Vintage-specific rules**: depreciation rule joined on (asset type, book, commissioning year), so lives can change
   for new vintages without touching existing assets.
 - **Commissioning, not spend**: capex enters when commissioned (by half-year in one model); WIP enters on
