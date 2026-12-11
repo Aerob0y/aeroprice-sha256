@@ -39,7 +39,7 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 | [C11](#c11-opex-per-passenger-nominal-and-real) | Opex per passenger, nominal and real | Opex | Now | Medium | #48 |
 | [C12](#c12-capex-by-project-with-call-outs) | Capex by project, with call-outs | Capex | Now | High | #49 |
 | [C13](#c13-largest-projects) | Largest projects | Capex | Now | Medium | #49 |
-| [C14](#c14-capex-moved-between-versions) | Capex moved between versions | Capex | Now | High | #50 |
+| [C14](#c14-capex-moved-between-versions) | Capex moved between versions | Capex | Built (GRA-CAPEX-005, GRA-CAPEX-006) | High | #50 |
 | [C15](#c15-asset-base-roll-forward) | Asset base roll-forward | Assets | Now | High | #51 |
 | [C16](#c16-asset-base-by-class) | Asset base by class | Assets | Now | Medium | #51 |
 | [C17](#c17-where-each-pool-sends-its-costs) | Where each pool sends its costs | Allocation | Now | High | #52 |

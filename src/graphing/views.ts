@@ -354,3 +354,95 @@ export function changeSpec(pick: VersionPick, node: string, measure: string, ser
   if (!pick.baseline || pick.baseline === pick.version) return null;
   return spec({ title: "Change from baseline", node, measure, x: "FY", series, type: "bar", filters: { Version: [pick.version] }, compare: { baseline: pick.baseline, mode: "difference" } });
 }
+
+// ---------------------------------------------------------------- Capex moved between versions (C14)
+
+export const FALL = "Fall";
+export const RISE = "Rise";
+export const TOTAL = "Total";
+/** C14: the default size of change, in the table's money unit ($000), below which a project has no bar of its own. */
+export const MOVED_THRESHOLD = "100";
+
+/** C14 bars: what each bar is and its value, and the total of every change including those too small for a bar. */
+export interface MovedBars extends ChartData {
+  /** How many changes are below the threshold: in the total, without a bar of their own. */
+  small: number;
+}
+
+/**
+ * C14: one bar per change whose size is above `threshold`, sorted from most negative to most positive, then a total
+ * bar. Falls, rises and the total are three series (one value per bar), so they take their own colours and the
+ * numbers table and CSV read the same.
+ */
+export function movedBars(changes: Map<string, Decimal>, total: Decimal, threshold: string): MovedBars {
+  const limit = new Decimal(threshold).abs();
+  const all = [...changes].filter(([, v]) => !v.isZero());
+  const shown = all.filter(([, v]) => v.abs().gt(limit)).sort((a, b) => a[1].comparedTo(b[1]) || naturalSort(a[0], b[0]));
+  const categories = [...shown.map(([k]) => k), TOTAL];
+  const pick = (keep: (v: Decimal) => boolean) => [...shown.map(([, v]) => (keep(v) ? v.toString() : null)), null];
+  return {
+    categories,
+    series: [
+      { name: FALL, values: pick((v) => v.isNegative()) },
+      { name: RISE, values: pick((v) => v.isPositive()) },
+      { name: TOTAL, values: [...shown.map(() => null), total.toString()] },
+    ],
+    seriesColumn: "Change",
+    versions: null,
+    small: all.length - shown.length,
+  };
+}
+
+const barName = (project: string, fy: string | null) => (fy === null ? project : `${project} · ${fy}`);
+
+/**
+ * C14, plain difference (GRA-CAPEX-005): capex of this version less the baseline's, by project (keyed by Group and
+ * Project label as `aggregate` gives it: the Project column) and, with `byYear`, by project and FY, through the
+ * `compare` option of `aggregate` (GRA-CMP-001). The total is the sum of every change.
+ */
+export function capexMovedData(capex: Table, pick: VersionPick, byYear: boolean, threshold: string = MOVED_THRESHOLD): MovedBars | null {
+  if (!pick.baseline || pick.baseline === pick.version) return null;
+  const diff = aggregate(
+    capex,
+    spec({ title: "Capex moved", node: capex.name, measure: "Amount", x: "Project", series: byYear ? "FY" : null, type: "bar", filters: { Version: [pick.version] }, compare: { baseline: pick.baseline, mode: "difference" } }),
+  );
+  const changes = new Map<string, Decimal>();
+  let total = new Decimal(0);
+  for (const s of diff.series) {
+    diff.categories.forEach((project, i) => {
+      const v = s.values[i];
+      if (v === null || v === undefined) return;
+      changes.set(barName(project, byYear ? s.name : null), new Decimal(v));
+      total = total.plus(v);
+    });
+  }
+  return movedBars(changes, total, threshold);
+}
+
+/** The washup node's attributions (CALC-WASH-005). */
+export const ONE_AT_A_TIME = "One at a time";
+export const TOGETHER = "Together";
+const CARRIED = "Carried to next period";
+
+/**
+ * C14, value at the next reset (GRA-CAPEX-006): from the `washup` node (CALC-WASH-005) for one version, each project's
+ * "One at a time" amount carried to the start of the next period (by project, or by project and FY with `byYear`),
+ * and a total bar of the "Together" amount. `base` is the version it is washed up against (the node's Base version).
+ */
+export function washupMovedData(washup: Table, version: string, byYear: boolean, threshold: string = MOVED_THRESHOLD): (MovedBars & { base: string | null; dueFrom: string[] }) | null {
+  const rows = washup.rows.filter((r) => text(r.Version) === version);
+  if (!rows.length) return null;
+  const changes = new Map<string, Decimal>();
+  let total = new Decimal(0);
+  for (const r of rows) {
+    const v = new Decimal(String(r[CARRIED] ?? "0"));
+    if (r.Attribution === TOGETHER) total = total.plus(v);
+    else if (r.Attribution === ONE_AT_A_TIME) {
+      const key = barName(text(r.Project), byYear ? text(r.FY) : null);
+      changes.set(key, (changes.get(key) ?? new Decimal(0)).plus(v));
+    }
+  }
+  const bases = [...new Set(rows.map((r) => text(r["Base version"])))];
+  const dueFrom = [...new Set(rows.map((r) => text(r["Due from"])))].sort(naturalSort);
+  return { ...movedBars(changes, total, threshold), base: bases.length === 1 ? bases[0]! : null, dueFrom };
+}

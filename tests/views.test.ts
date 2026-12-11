@@ -10,10 +10,10 @@ import { averagePriceNode } from "../src/calc/nodes/averagePrice.js";
 import { modelNodes } from "../src/calc/registry.js";
 import { Engine } from "../src/engine/engine.js";
 import { aggregate } from "../src/graphing/aggregate.js";
-import { changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
+import { capexMovedData, FALL, movedBars, RISE, TOTAL, washupMovedData, changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, ROLL_DOWN, ROLL_UP, averagePriceSpec, BLOCKS, capexProjectsData, capexTotalData, labelFits, largestProjectsData, buildingBlocksData, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT } from "../src/graphing/views.js";
 import { cpiIndexNode } from "../src/calc/nodes/cpiIndex.js";
 import { opexShareNode } from "../src/calc/nodes/opexMeasures.js";
-import { textOn, withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
+import { movedDecorate, textOn, withPeriodLabels, withPeriodMarks } from "../src/app/components/Views.js";
 import { southlakeState } from "./southlake.js";
 
 const engine = (() => {
@@ -429,5 +429,76 @@ describe("change from baseline", () => {
       { name: "Old", values: ["2", null, "2"] },
     ]);
     expect(() => aggregate(t, { id: "c", title: "c", node: "t", measure: "Amount", x: "FY", series: null, filters: { Version: ["A"] }, drill: null, type: "bar", compare: { baseline: "A", mode: "difference" } })).toThrow(/other than the baseline/);
+  });
+});
+
+describe("capex moved between versions (C14)", () => {
+  const STAGE2 = "1.1.02 Terminal expansion stage 2";
+  const bars = (d: ChartData) => d.categories.map((c, i) => [c, d.series.map((s) => s.values[i]).find((v) => v !== null) ?? null]);
+
+  it("shows this version's capex less the baseline's per changed project, low to high, and a total of every change (covers GRA-CAPEX-005)", () => {
+    const capex = result("input:capex");
+    // Washup against Board: terminal stage 2 falls in FY2030 and FY2031 and rises in FY2032; the total matches.
+    const byYear = capexMovedData(capex, { version: "Washup", baseline: "Board" }, true)!;
+    expect(bars(byYear)).toEqual([[`${STAGE2} · FY2030`, "-13500"], [`${STAGE2} · FY2031`, "-2000"], [`${STAGE2} · FY2032`, "15500"], [TOTAL, "0"]]);
+    expect(byYear.series.map((s) => s.name)).toEqual([FALL, RISE, TOTAL]);
+    expect(byYear.series[0]!.values).toEqual(["-13500", "-2000", null, null]);
+    expect(byYear.series[1]!.values).toEqual([null, null, "15500", null]);
+    // Over all years the move nets to zero: no bar, total zero.
+    expect(bars(capexMovedData(capex, { version: "Washup", baseline: "Board" }, false)!)).toEqual([[TOTAL, "0"]]);
+    // A change at or below the threshold has no bar but stays in the total.
+    const big = capexMovedData(capex, { version: "Washup", baseline: "Board" }, true, "5000")!;
+    expect(bars(big)).toEqual([[`${STAGE2} · FY2030`, "-13500"], [`${STAGE2} · FY2032`, "15500"], [TOTAL, "0"]]);
+    expect(big.small).toBe(1);
+    // Board against Base: the total is the whole capital plan's change.
+    const board = capexMovedData(capex, { version: "Board", baseline: "Base" }, false)!;
+    const amount = (v: string) => sum(capex.rows.filter((r) => r.Version === v).map((r) => String(r.Amount)));
+    expect(board.series[2]!.values.at(-1)).toBe(amount("Board").minus(amount("Base")).toString());
+    const shown = board.categories.slice(0, -1).map((_, i) => Number(board.series[0]!.values[i] ?? board.series[1]!.values[i]));
+    expect(shown).toEqual([...shown].sort((a, b) => a - b));
+    expect(capexMovedData(capex, { version: "Washup", baseline: null }, true)).toBeNull();
+
+    // Sorted from most negative to most positive; zero changes are not bars; the total counts the small ones.
+    const d = movedBars(new Map([["A", new Decimal(5)], ["B", new Decimal(-300)], ["C", new Decimal(0)], ["D", new Decimal(200)], ["E", new Decimal(-1)]]), new Decimal(-96), "100");
+    expect(bars(d)).toEqual([["B", "-300"], ["D", "200"], [TOTAL, "-96"]]);
+    expect(d.small).toBe(2);
+
+    // Drawn as one stack with fall, rise and total colours, names at the bottom of the plot.
+    const option = movedDecorate({ xAxis: { type: "category", axisLine: {} }, yAxis: {}, series: d.series.map((s) => ({ name: s.name, type: "bar", data: [] })) }, d) as { xAxis: { axisLine: { onZero: boolean } }; series: { stack: string; itemStyle: { color: string } }[] };
+    expect(option.xAxis.axisLine.onZero).toBe(false);
+    expect(new Set(option.series.map((s) => s.stack))).toEqual(new Set(["moved"]));
+    expect(new Set(option.series.map((s) => s.itemStyle.color)).size).toBe(3);
+  });
+
+  it("shows each moved project's wash-up carried to the next reset, and a total bar of all moved together (covers GRA-CAPEX-006)", () => {
+    const washup = result("washup");
+    const data = washupMovedData(washup, "Washup", false)!;
+    const carried = (attribution: string) => sum(washup.rows.filter((r) => r.Version === "Washup" && r.Attribution === attribution).map((r) => String(r["Carried to next period"])));
+    expect(data.base).toBe("Board");
+    // Graphing sums at the 20 significant digits `aggregate` uses.
+    const near = (v: unknown, d: Decimal) => new Decimal(String(v)).minus(d).abs().lt("1e-12");
+    expect(data.categories).toEqual([STAGE2, TOTAL]);
+    expect(near(data.series[1]!.values[0], carried("One at a time"))).toBe(true);
+    expect(near(data.series[2]!.values[1], carried("Together"))).toBe(true);
+    expect(carried("Together").gt(0)).toBe(true); // later commissioning: a refund
+    expect(data.dueFrom.length).toBeGreaterThan(0);
+    // By year: one bar per project and revenue year, the same total.
+    const byYear = washupMovedData(washup, "Washup", true, "0")!;
+    expect(byYear.categories.every((c) => c === TOTAL || c.startsWith(`${STAGE2} · FY`))).toBe(true);
+    expect(byYear.series[2]!.values.at(-1)).toBe(data.series[2]!.values.at(-1));
+    // A version with no wash-up rows has no chart.
+    expect(washupMovedData(washup, "Base", false)).toBeNull();
+
+    // The total is the "Together" amount, which need not be the sum of the one-at-a-time bars.
+    const t: Table = {
+      name: "washup",
+      columns: [],
+      rows: [
+        { Version: "V", "Base version": "B", Attribution: "Together", Project: "All moved projects", FY: "FY1", "Carried to next period": "900", "Due from": "FY3" },
+        { Version: "V", "Base version": "B", Attribution: "One at a time", Project: "P", FY: "FY1", "Carried to next period": "500", "Due from": "FY3" },
+        { Version: "V", "Base version": "B", Attribution: "One at a time", Project: "Q", FY: "FY1", "Carried to next period": "-200", "Due from": "FY3" },
+      ],
+    };
+    expect(bars(washupMovedData(t, "V", false)!)).toEqual([["Q", "-200"], ["P", "500"], [TOTAL, "900"]]);
   });
 });

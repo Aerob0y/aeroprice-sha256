@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
-import { changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
+import { capexMovedData, FALL, MOVED_THRESHOLD, RISE, TOTAL, washupMovedData, changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
 import { Chart, SERIES_COLOURS } from "./Chart.js";
 
 type Results = Readonly<Record<string, Table>>;
@@ -500,6 +500,91 @@ function LargestProjects({ results, pick }: { results: Results; pick: VersionPic
   );
 }
 
+/** "+$1.6m" / "-$0.4m" from a $000 value, for the bar labels of C14. */
+const signedMillions = (v: number) => `${v > 0 ? "+" : v < 0 ? "-" : ""}$${Math.abs(v / 1000).toLocaleString("en-NZ", { maximumFractionDigits: Math.abs(v) < 100 ? 3 : 1 })}m`;
+const MOVED_COLOURS: Record<string, string> = { [FALL]: SERIES_COLOURS[0]!, [RISE]: SERIES_COLOURS[1]!, [TOTAL]: INK };
+
+/**
+ * C14 drawing: falls, rises and the total share one stack (one bar per category), each in its own colour, a signed
+ * label on every bar, and the project names at the bottom of the plot so bars below zero do not hide them.
+ */
+export const movedDecorate: Decorate = (option) => {
+  const series = seriesList(option).map((s) => {
+    const colour = MOVED_COLOURS[String(s.name)];
+    if (!colour) return s;
+    return {
+      ...s,
+      stack: "moved",
+      barMaxWidth: 48,
+      itemStyle: { ...(s.itemStyle as object), color: colour, borderRadius: 0 },
+      label: { show: true, position: "top", color: INK, fontSize: 11, formatter: (p: { value?: unknown }) => (p.value === null || p.value === undefined ? "" : signedMillions(Number(p.value))) },
+    };
+  });
+  const x = option.xAxis as Record<string, unknown>;
+  return {
+    ...option,
+    series,
+    xAxis: { ...x, axisLine: { ...(x.axisLine as object), onZero: false }, axisLabel: { interval: 0, rotate: 30, width: 200, overflow: "truncate" } },
+    yAxis: { ...(option.yAxis as object), splitLine: { show: true, lineStyle: { color: "#e4e2da" } } },
+    dataZoom: [],
+  } as Option;
+};
+
+const PLAIN = "Capex amount";
+const WASHED = "Value at next reset (wash-up)";
+
+/**
+ * C14: which projects' capex changed between this version and the baseline (plain difference of input:capex), or
+ * each moved project's wash-up carried to the next reset (washup node), sorted low to high with a total bar.
+ */
+function CapexMoved({ results, pick }: { results: Results; pick: VersionPick }) {
+  const capex = results["input:capex"];
+  const washup = results.washup;
+  const [measure, setMeasure] = useState(PLAIN);
+  const [byYear, setByYear] = useState(true);
+  const [threshold, setThreshold] = useState(MOVED_THRESHOLD);
+  const limit = /^\d+(\.\d+)?$/.test(threshold) ? threshold : MOVED_THRESHOLD;
+  const plain = measure === PLAIN;
+  const { data, error } = useBuilt(
+    () => (plain ? (capex ? capexMovedData(capex, pick, byYear, limit) : null) : washup ? washupMovedData(washup, pick.version, byYear, limit) : null),
+    [plain, capex, washup, pick, byYear, limit],
+  );
+  const washed = !plain && data ? (data as ReturnType<typeof washupMovedData>) : null;
+  const small = (data as { small?: number } | null)?.small ?? 0;
+  const what = plain
+    ? pick.baseline ? `${pick.version} less ${pick.baseline}` : ""
+    : washed ? `${pick.version} washed up against ${washed.base ?? "its base"} · carried to ${washed.dueFrom.join(", ")}` : "";
+  const hint = plain
+    ? pick.baseline ? null : "Choose a baseline at the top to see which projects changed."
+    : washup ? (washed ? null : `${pick.version} has no wash-up: it is not a priced version with a comparison base.`) : "No wash-up results (the model needs a versions dataset with parents).";
+  return (
+    <ViewCard
+      title="Capex moved between versions"
+      controls={
+        <>
+          <Pick label="Show" value={measure} options={washup ? [PLAIN, WASHED] : [PLAIN]} onChange={setMeasure} />
+          <label>
+            <input type="checkbox" checked={byYear} onChange={(e) => setByYear(e.target.checked)} /> One bar per project and year
+          </label>
+          <label>
+            Bar from ($000)
+            <input type="number" min="0" step="50" value={threshold} onChange={(e) => setThreshold(e.target.value)} style={{ width: "6em" }} />
+          </label>
+        </>
+      }
+      data={data}
+      error={error}
+      type="bar"
+      unit={`$000 · ${what}${plain ? "" : " · positive: refund to users"}`}
+      decorate={movedDecorate}
+      fold={false}
+      x={byYear ? "Project and year" : "Project"}
+      height={460}
+      note={!data ? (hint ?? "") : `Sorted low to high; the total includes ${small ? `${small} change${small === 1 ? "" : "s"} of $${Number(limit) / 1000}m or less without a bar of ${small === 1 ? "its" : "their"} own` : "every change"}.${plain ? "" : " Each project's bar moves it alone; the total moves them all together (calculation node washup), so the bars need not add to it."}`}
+    />
+  );
+}
+
 // ---------------------------------------------------------------- Assets
 
 /** Keep the named series in the data (numbers, CSV, tooltip) but do not draw them or list them in the legend. */
@@ -790,6 +875,7 @@ export function ViewsTab({ results }: { results: Results }) {
       <h2>Capex</h2>
       <CapexByProject results={results} pick={pick} />
       <LargestProjects results={results} pick={pick} />
+      <CapexMoved results={results} pick={pick} />
       <h2>Assets</h2>
       <AssetRoll results={results} pick={pick} />
       <AssetClasses results={results} pick={pick} />

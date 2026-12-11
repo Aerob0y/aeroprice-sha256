@@ -170,6 +170,30 @@ How they are built:
 - **Largest projects** sums over every year in the result; the priced part is `allocated:capex` on priced end
   points. Southlake's Commercial projects (land purchase, hotel site) show no priced part, as expected.
 
+### Capex moved between versions (C14; #50)
+
+- **Two measures** under "Show": "Capex amount" (the plain difference: `input:capex` Amount of the chosen version less
+  the baseline's, through the `compare` option of `aggregate`, GRA-CMP-001) and "Value at next reset (wash-up)" (the
+  `washup` node, CALC-WASH-005: "One at a time" rows summed by project, the total bar the "Together" rows).
+- **One bar per project and year is the default.** A project that only moves (Southlake: Washup against Board, stage 2
+  a year later) nets to zero over all years and would have no bar; by year it shows the falls in FY2030 and FY2031
+  and the rise in FY2032, with a total of zero, which is what the issue's check asks for. Untick "One bar per project
+  and year" for the catalogue's one bar per project over all years. There is no year range picker: "the years shown"
+  are all model years.
+- **Threshold** ("Bar from", default 100 = $0.1m, in $000): a change whose size is at or below it has no bar but is in
+  the total, and the note says how many. A change of exactly zero is never a bar.
+- **Colours:** falls in the first series colour (blue), rises in the second (orange), the total dark; no red/green,
+  because more capex is not good or bad in itself. The three are separate series with one value per bar, stacked on
+  one stack, so the legend, numbers table and CSV read "Fall", "Rise", "Total". Each bar has a signed $m label; the
+  project names sit at the bottom of the plot (axis not on zero), turned 30 degrees and cut at 200 px.
+- **Wash-up pairs come from the node,** not the pickers: the node washes each priced version up against its
+  comparison base (Washup against Board on Southlake), so the wash-up measure uses the chosen version only and names
+  its base in the subtitle; the baseline picker does not apply. "Value at year" in the catalogue (GRC-14b: carried to
+  a chosen year) is the node's fixed year, the start of the next period ("Due from"), not a free choice.
+- **Together vs one at a time:** with the wash-up, the total bar is the "Together" amount, which need not equal the
+  sum of the project bars (prices are smoothed over the period); the note says so. On Southlake only one project
+  moves, so the two agree.
+
 ### Assets (C15, C16; #51)
 
 - **Asset base roll-forward** reads `asset_roll` (all assets) or `allocated:asset_roll` filtered to priced end points
