@@ -7,6 +7,7 @@ import type { ModelState } from "../src/contracts/state.js";
 import type { Table } from "../src/contracts/table.js";
 import { Engine } from "../src/engine/engine.js";
 import { runMix } from "../src/engine/mix.js";
+import { applyMessage, createEngineHost, emptyView, type MixesMessage, type WorkerMessage } from "../src/app/engineHost.js";
 import { southlakeState } from "./southlake.js";
 
 const state = southlakeState();
@@ -93,4 +94,42 @@ describe("the state for a mix", () => {
     expect(s.datasets.traffic).toEqual(mixState(state, { base: "High pax" }, "M").datasets.traffic);
     expect(s.datasets.traffic).not.toEqual(mixState(state, { base: "Board" }, "M").datasets.traffic);
   });
+});
+
+describe("mixed runs in the engine worker", () => {
+  it("runs each mix of a request, posts only the asked nodes, and a newer request on the same channel stops an older one (covers ENG-019)", async () => {
+    const messages: WorkerMessage[] = [];
+    const handle = createEngineHost({ post: (m) => messages.push(m), pause: async () => {}, now: () => 0 });
+    const mixes = [{ base: "Board", from: { traffic: "High pax" } }, { base: "High pax" }];
+    await handle({ type: "mix", id: 1, channel: "bridge", model: state, mixes, nodes: ["prices", "average_price"] });
+    const done = messages.at(-1) as MixesMessage;
+    expect(done.type).toBe("mixes");
+    expect(done.error).toBeUndefined();
+    expect(done.runs.map((r) => r.label)).toEqual(["Board + traffic from High pax", "High pax"]);
+    for (const [i, run] of done.runs.entries()) {
+      const direct = runMix(engineFor(state), state, mixes[i]!, mixState);
+      expect(Object.keys(run.results)).toEqual(["prices", "average_price"]);
+      expect(run.results.prices).toEqual(direct.results.prices);
+      expect(run.results.average_price).toEqual(direct.results.average_price);
+    }
+    // Asked again on the same model: the same answer (each mix keeps its own engine).
+    await handle({ type: "mix", id: 2, channel: "bridge", model: state, mixes, nodes: ["prices", "average_price"] });
+    expect((messages.at(-1) as MixesMessage).runs).toEqual(done.runs);
+
+    // Two requests on one channel: the older stops; another channel is left alone. A model run's view ignores them.
+    messages.length = 0;
+    const first = handle({ type: "mix", id: 3, channel: "bridge", model: state, mixes, nodes: ["prices"] });
+    const other = handle({ type: "mix", id: 4, channel: "capex-pax", model: state, mixes: [mixes[0]!], nodes: ["prices"] });
+    const second = handle({ type: "mix", id: 5, channel: "bridge", model: state, mixes: [mixes[1]!], nodes: ["prices"] });
+    await Promise.all([first, other, second]);
+    const by = (id: number) => messages.filter((m) => m.id === id) as MixesMessage[];
+    expect(by(3)).toEqual([{ type: "mixes", id: 3, channel: "bridge", runs: [], ms: 0, cancelled: true }]);
+    expect(by(4)[0]!.runs.map((r) => r.label)).toEqual(["Board + traffic from High pax"]);
+    expect(by(5)[0]!.runs.map((r) => r.label)).toEqual(["High pax"]);
+    expect(applyMessage(emptyView, by(5)[0]!, 5)).toBe(emptyView);
+
+    // A bad mix is reported, not thrown.
+    await handle({ type: "mix", id: 6, channel: "bridge", model: state, mixes: [{ base: "Nope" }], nodes: ["prices"] });
+    expect((messages.at(-1) as MixesMessage).error).toMatch(/Unknown version "Nope"/);
+  }, 60_000);
 });

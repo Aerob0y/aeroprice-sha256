@@ -127,6 +127,31 @@ How they are built:
 - `aggregate` sums with decimal.js at its default 20 significant digits, so a single value shown can differ from the
   result table after the 20th digit. Not changed here (shared code); noted for a later fix.
 
+### Price bridge and capex against passengers (C05, C06; #46)
+
+- **Mixed runs come from the engine worker** (ENG-019): each view asks for its own mixes on its own channel, with
+  only the `average_price` and `prices` results sent back. The views say "Running the model…" while they wait. The
+  bridge is about six model runs and C06 four; each mix keeps its own engine in the worker, so changing the year or
+  the charge needs no new runs.
+- **Direction:** the bridge goes from the baseline (A, picked at the top) to the chosen version (B), so it reads
+  "why is B's price different from the baseline's". Both views need a baseline.
+- **Steps and datasets:** Allocation = `allocators`; Timing and parameters = `parameters` (pricing periods are a
+  setting, the same in every version, so there is nothing to swap for them); Capex and assets = `capex` (assets have
+  no versions); Traffic = `traffic`; Opex and other revenue = `opex` and `other_revenue` (other revenue is netted off
+  the requirement, so it goes with opex rather than as a sixth cause). Any other dataset with versions goes in a last
+  "Other inputs" step, so the bridge always ends at B. A step with nothing to swap is still shown, at zero.
+- **Exact sums:** a step is the run's value less the previous run's, worked out at 80 significant digits (not the
+  20 that `aggregate` uses), so A plus the steps is B's value to the last digit. The first run is A's model and the
+  last is B's (ENG-016), so the end bars are the normal prices.
+- **What is measured:** the average price per passenger (C02 node) or one charge's price, for one year (picker,
+  first year by default). The catalogue's "one waterfall per charge" is the charge picker.
+- **Drawing:** totals dark, rises orange, falls blue (as in C14), the value axis fitted to the data (not from zero),
+  so small steps are visible; labels "+$0.40" / "-$0.15".
+- **Capex against passengers** runs on the chosen version with only capex and/or traffic swapped for the baseline's,
+  so every other input (opex, parameters, allocation) is the chosen version's. Lines: this capex blue, baseline capex
+  grey; baseline traffic dashed. The effects table shows the first year of each pricing period (all years if the
+  periods are not known); Show numbers and the CSV hold the four lines for every year.
+
 ### Required revenue (C04; #44)
 
 - The view combines one sum per block (`buildingBlocksData`) rather than a new node: each block is a fact column of

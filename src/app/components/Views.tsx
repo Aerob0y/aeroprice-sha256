@@ -4,12 +4,15 @@
  * keeps Export CSV and Show numbers, so its sums can be checked.
  */
 import type * as echarts from "echarts";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ChartData, ChartSpec } from "../../contracts/chart.js";
 import type { Table } from "../../contracts/table.js";
 import { aggregate, drillState, naturalSort, toCsv } from "../../graphing/aggregate.js";
 import { capexMovedData, FALL, MOVED_THRESHOLD, RISE, TOTAL, washupMovedData, changeSpec, POOL_ASSETS, POOL_OPEX, poolCarriesData, poolRoutes, poolSplitSpec, pricedSharePoolSpec, assetClassSpec, assetClassTable, assetRollData, averagePriceSpec, buildingBlocksData, CLOSING, needsOwnAxis, NEW_CAPEX, OPENING, capexProjectsData, capexTotalData, labelFits, largestProjectsData, MAJOR_PROJECT, distinctValues, OPEX_REAL, opexPerPassengerData, opexShareSpec, opexSpec, PER_PAX_REAL, periodStarts, pricedEndPoints, pricePathSpec, REQUIREMENT, type VersionPick } from "../../graphing/views.js";
-import { Chart, SERIES_COLOURS } from "./Chart.js";
+import { Chart, OTHER_COLOUR, SERIES_COLOURS } from "./Chart.js";
+import type { RunMix, MixedRun } from "../../contracts/run.js";
+import { averagePriceMeasure, BRIDGE_FALL, BRIDGE_RISE, BRIDGE_TOTAL, bridgeData, bridgeRuns, CAPEX_EFFECT, capexPaxData, capexPaxRuns, chargePriceMeasure, PASSENGER_EFFECT } from "../../graphing/bridge.js";
+import type { RunMixes } from "../useEngine.js";
 
 type Results = Readonly<Record<string, Table>>;
 type Option = echarts.EChartsOption;
@@ -114,6 +117,8 @@ function ViewCard(props: {
   fold?: boolean;
   onPick?: ((series: string) => void) | undefined;
   height?: number;
+  /** Shown under the chart (e.g. a small table). */
+  extra?: ReactNode;
 }) {
   const [numbers, setNumbers] = useState(false);
   const { data } = props;
@@ -125,6 +130,7 @@ function ViewCard(props: {
       {data && (
         <Chart data={data} type={props.type} title={props.title} unit={props.unit} decorate={props.decorate} fold={props.fold ?? true} onPick={props.onPick} height={props.height ?? 380} />
       )}
+      {data && props.extra}
       {props.note && <p className="hint">{props.note}</p>}
       {data && (
         <div className="actions">
@@ -228,6 +234,206 @@ function AveragePrice({ results, pick }: { results: Results; pick: VersionPick }
       unit="$ per passenger · passenger charges weighted by their passengers"
       decorate={decorate}
       note="Revenue of all passenger charges over their passengers, by year (calculation node average_price)."
+    />
+  );
+}
+
+// ---------------------------------------------------------------- Price bridge and capex against passengers (C05, C06)
+
+/** Ask the engine worker for mixed runs (ENG-019) and keep the newest answer; null while none is asked for. */
+function useMixRuns(runMixes: RunMixes | undefined, channel: string, mixes: RunMix[] | null, nodes: string[]) {
+  const [state, setState] = useState<{ key: string; runs: MixedRun[] | null; error: string | null }>({ key: "", runs: null, error: null });
+  const key = mixes ? JSON.stringify(mixes) : "";
+  useEffect(() => {
+    if (!runMixes || !mixes) return;
+    let live = true;
+    setState({ key, runs: null, error: null });
+    void runMixes(channel, mixes, nodes).then((m) => {
+      if (!live || m.cancelled) return;
+      setState({ key, runs: m.error ? null : m.runs, error: m.error ?? null });
+    });
+    return () => {
+      live = false;
+    };
+  }, [runMixes, channel, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = state.key === key;
+  return { runs: current ? state.runs : null, error: current ? state.error : null, busy: !!mixes && !!runMixes && (!current || (!state.runs && !state.error)) };
+}
+
+const signedDollars = (v: number) => `${v > 0 ? "+" : v < 0 ? "-" : ""}$${Math.abs(v).toFixed(Math.abs(v) < 0.01 && v !== 0 ? 4 : 2)}`;
+
+/**
+ * C05 drawing: a waterfall. The first and last bars (series "Price") are totals from zero in a dark colour; each step
+ * floats on an invisible base from the level before it to the level after it, rises and falls in their own colours,
+ * with signed labels and no legend.
+ */
+export const bridgeDecorate: Decorate = (option, data) => {
+  const valueOf = (name: string, i: number) => {
+    const v = data.series.find((s) => s.name === name)?.values[i];
+    return v === null || v === undefined ? null : Number(v);
+  };
+  let level = 0;
+  const base: (number | null)[] = [];
+  const heights = new Map<string, (number | null)[]>([[BRIDGE_TOTAL, []], [BRIDGE_RISE, []], [BRIDGE_FALL, []]]);
+  data.categories.forEach((_, i) => {
+    const total = valueOf(BRIDGE_TOTAL, i);
+    const step = valueOf(BRIDGE_RISE, i) ?? valueOf(BRIDGE_FALL, i);
+    for (const h of heights.values()) h.push(null);
+    if (total !== null) {
+      level = total;
+      base.push(0);
+      heights.get(BRIDGE_TOTAL)![i] = total;
+    } else if (step !== null) {
+      base.push(Math.min(level, level + step));
+      heights.get(step < 0 ? BRIDGE_FALL : BRIDGE_RISE)![i] = Math.abs(step);
+      level += step;
+    } else base.push(null);
+  });
+  const colours: Record<string, string> = { [BRIDGE_TOTAL]: INK, [BRIDGE_RISE]: SERIES_COLOURS[1]!, [BRIDGE_FALL]: SERIES_COLOURS[0]! };
+  const series = [
+    { name: "base", type: "bar", stack: "bridge", data: base, silent: true, itemStyle: { color: "transparent" }, tooltip: { show: false } },
+    ...seriesList(option)
+      .filter((s) => heights.has(String(s.name)))
+      .map((s) => {
+        const name = String(s.name);
+        return {
+          ...s,
+          type: "bar",
+          stack: "bridge",
+          barMaxWidth: 64,
+          data: heights.get(name),
+          itemStyle: { ...(s.itemStyle as object), color: colours[name], borderRadius: 0 },
+          label: {
+            show: true,
+            position: "top",
+            color: INK,
+            formatter: (p: { dataIndex: number }) => {
+              const v = valueOf(name, p.dataIndex);
+              return v === null ? "" : name === BRIDGE_TOTAL ? dollars(v) : signedDollars(v);
+            },
+          },
+        };
+      }),
+  ];
+  return {
+    ...option,
+    series,
+    legend: { show: false },
+    tooltip: {
+      trigger: "item",
+      formatter: (p: { seriesName?: string; dataIndex: number; name?: string }) => {
+        const v = valueOf(String(p.seriesName), p.dataIndex);
+        return v === null ? "" : `${escapeHtml(p.name ?? "")}: ${p.seriesName === BRIDGE_TOTAL ? dollars(v) : signedDollars(v)}`;
+      },
+    },
+    xAxis: { ...(option.xAxis as object), axisLabel: { interval: 0, width: 110, overflow: "break" } },
+    yAxis: { ...(option.yAxis as object), scale: true },
+    dataZoom: [],
+  } as Option;
+};
+
+const AVERAGE = "Average price per passenger";
+
+interface MixViewProps {
+  results: Results;
+  pick: VersionPick;
+  runMixes?: RunMixes | undefined;
+  versioned: string[];
+}
+
+/** C05: why the price moved from the baseline to the chosen version, one cause at a time, on mixed runs. */
+function PriceBridge({ results, pick, runMixes, versioned }: MixViewProps) {
+  const charges = results.prices ? distinctValues(results.prices, "Charge") : [];
+  const years = results.average_price ? distinctValues(results.average_price, "FY") : results.prices ? distinctValues(results.prices, "FY") : [];
+  const [what, setWhat] = useState(AVERAGE);
+  const [year, setYear] = useState("");
+  const chosen = what === AVERAGE || charges.includes(what) ? what : AVERAGE;
+  const fy = years.includes(year) ? year : (years[0] ?? "");
+  const a = pick.baseline;
+  const runs = useMemo(() => (a ? bridgeRuns(a, pick.version, versioned) : null), [a, pick.version, versioned]);
+  const mixes = useMemo(() => (runs ? runs.map((r) => r.mix) : null), [runs]);
+  const asked = useMixRuns(runMixes, "bridge", mixes, ["average_price", "prices"]);
+  const { data, error } = useBuilt(() => {
+    if (!runs || !asked.runs || !fy) return null;
+    return bridgeData(runs, asked.runs.map((r) => r.results), chosen === AVERAGE ? averagePriceMeasure(fy) : chargePriceMeasure(chosen, fy), pick.version);
+  }, [runs, asked.runs, chosen, fy, pick.version]);
+  const hint = !runMixes ? "Mixed runs are not available here." : !a ? "Choose a baseline at the top: the bridge goes from the baseline's price to the chosen version's." : asked.busy ? "Running the model once per step…" : "";
+  return (
+    <ViewCard
+      title="Price bridge"
+      controls={
+        <>
+          <Pick label="Price" value={chosen} options={[AVERAGE, ...charges]} onChange={setWhat} />
+          <Pick label="Year" value={fy} options={years} onChange={setYear} />
+        </>
+      }
+      data={data}
+      error={error ?? asked.error}
+      type="stacked"
+      unit={a ? `${chosen === AVERAGE ? "$ per passenger" : `$ per unit · ${chosen}`} · ${fy} · from ${a} to ${pick.version}, one cause at a time` : undefined}
+      decorate={bridgeDecorate}
+      fold={false}
+      x="Step"
+      note={data ? "Each step takes that input (and every one before it) from the chosen version and re-prices the model, so the size of a step depends on the order. The steps add up exactly to the change." : hint}
+    />
+  );
+}
+
+const effectText = (v: string | null) => (v === null ? "–" : signedDollars(Number(v)));
+
+/** C06: the average price per passenger with capex and traffic each from the chosen version or the baseline. */
+function CapexPax({ results, pick, runMixes }: MixViewProps) {
+  const b = pick.baseline;
+  const runs = useMemo(() => (b ? capexPaxRuns(pick.version, b) : null), [b, pick.version]);
+  const mixes = useMemo(() => (runs ? runs.map((r) => r.mix) : null), [runs]);
+  const asked = useMixRuns(runMixes, "capex-pax", mixes, ["average_price"]);
+  const built = useMemo(() => {
+    try {
+      return { data: runs && asked.runs ? capexPaxData(runs, asked.runs.map((r) => r.results)) : null, error: null };
+    } catch (e) {
+      return { data: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [runs, asked.runs]);
+  const decorate = useMemo<Decorate>(() => (option) => {
+    const styles = runs ? runs.map((r) => ({ name: r.name, colour: r.cell.startsWith("this capex") ? SERIES_COLOURS[0]! : OTHER_COLOUR, dashed: r.cell.endsWith("baseline traffic") })) : [];
+    const series = seriesList(option).map((s) => {
+      const st = styles.find((x) => x.name === s.name);
+      return st ? { ...s, itemStyle: { color: st.colour }, lineStyle: { color: st.colour, width: 2, type: st.dashed ? [8, 4] : "solid" } } : s;
+    });
+    return { ...option, series, yAxis: { ...(option.yAxis as object), scale: true } } as Option;
+  }, [runs]);
+  const starts = results.average_price ? periodStarts(results.average_price).map((p) => p.at) : [];
+  const effects = built.data?.effects;
+  const shownYears = effects ? (effects.categories.filter((c) => starts.includes(c)).length ? effects.categories.filter((c) => starts.includes(c)) : effects.categories) : [];
+  const extra = effects ? (
+    <div className="table-wrap">
+      <table className="numbers">
+        <thead>
+          <tr><th>$ per passenger</th>{shownYears.map((y) => <th key={y}>{y}</th>)}</tr>
+        </thead>
+        <tbody>
+          {effects.series.map((s) => (
+            <tr key={s.name}>
+              <td>{s.name}</td>
+              {shownYears.map((y) => <td key={y} className="num">{effectText(s.values[effects.categories.indexOf(y)] ?? null)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : null;
+  const hint = !runMixes ? "Mixed runs are not available here." : !b ? "Choose a baseline at the top to split the change into a capex effect and a passenger effect." : asked.busy ? "Running the model four times…" : "";
+  return (
+    <ViewCard
+      title="Capex against passengers"
+      data={built.data?.lines ?? null}
+      error={built.error ?? asked.error}
+      type="line"
+      unit={b ? `$ per passenger · capex and traffic each from ${pick.version} or ${b}, everything else from ${pick.version} · grey: ${b} capex · dashed: ${b} traffic` : undefined}
+      decorate={decorate}
+      fold={false}
+      extra={extra}
+      note={built.data ? `${PASSENGER_EFFECT}: (${pick.version} capex, ${pick.version} traffic) less (${pick.version} capex, ${b} traffic). ${CAPEX_EFFECT}: (${pick.version} capex, ${pick.version} traffic) less (${b} capex, ${pick.version} traffic). The table shows the first year of each pricing period.` : hint}
     />
   );
 }
@@ -842,7 +1048,7 @@ function TrafficChange({ results, pick }: { results: Results; pick: VersionPick 
 
 // ---------------------------------------------------------------- The tab
 
-export function ViewsTab({ results }: { results: Results }) {
+export function ViewsTab({ results, runMixes, versioned = [] }: { results: Results; runMixes?: RunMixes; versioned?: string[] }) {
   const versions = useMemo(() => {
     const t = results.prices ?? results.building_blocks ?? results["input:opex"];
     return t ? distinctValues(t, "Version") : [];
@@ -864,6 +1070,8 @@ export function ViewsTab({ results }: { results: Results }) {
       <h2>Prices</h2>
       <PricePath results={results} pick={pick} />
       <AveragePrice results={results} pick={pick} />
+      <PriceBridge results={results} pick={pick} runMixes={runMixes} versioned={versioned} />
+      <CapexPax results={results} pick={pick} runMixes={runMixes} versioned={versioned} />
       <h2>Volumes</h2>
       <TrafficChange results={results} pick={pick} />
       <h2>Required revenue</h2>

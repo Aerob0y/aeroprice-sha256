@@ -11,6 +11,7 @@ import { DataTab } from "./components/DataTab.js";
 import { defaultSpec, Explorer } from "./components/Explorer.js";
 import { ParametersView } from "./components/ParametersView.js";
 import { ViewsTab } from "./components/Views.js";
+import { versionedDatasets } from "../graphing/bridge.js";
 import { southlakeAppState, southlakeCsvUrls, templateXlsxUrl } from "./southlake.js";
 import { tabSections } from "./tabs.js";
 import { useEngine } from "./useEngine.js";
@@ -38,7 +39,8 @@ export function App() {
   const { model, status } = useMemo(() => toModelState(state), [state]);
   const yearEndMonth = Number(state.settings.yearEndMonth) || undefined;
   const sourceNote = `aeroprice, ${state.name}, engine ${ENGINE_VERSION}`;
-  const { result, busy } = useEngine(model);
+  const { result, busy, runMixes } = useEngine(model);
+  const versioned = useMemo(() => versionedDatasets(model.datasets), [model]);
 
   const apply = (e: Edit) => {
     try {
@@ -108,7 +110,7 @@ export function App() {
       <main>
         {tab === "start" && <StartTab onLoad={(s, note) => { replace(s); setNotice(note ?? null); setTab("data"); }} setError={setError} />}
         {tab === "data" && <DataTab state={state} status={status} apply={apply} selected={selected} onSelect={setSelected} />}
-        {tab === "views" && <ViewsTab results={result?.results ?? {}} />}
+        {tab === "views" && <ViewsTab results={result?.results ?? {}} runMixes={runMixes} versioned={versioned} />}
         {tab.startsWith("ds:") && (() => {
           const node = tab.slice(3);
           const table = result?.results[node];

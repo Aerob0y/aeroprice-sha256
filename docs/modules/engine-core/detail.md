@@ -71,4 +71,11 @@ Choices made:
   they are; naming one in `from` is an error, as is an unknown version or dataset.
 - A mixed run computes one version only, so it costs about one version's share of a full run. Give each mix its own
   `Engine` to keep its cache between runs; reusing one engine gives the same results but reruns more nodes.
-- No UI or worker hook yet: the charts that need mixes (#46 onwards) will add the worker request they need.
+- **In the app** (#46): the engine worker takes a second kind of request, `{ type: "mix", id, channel, model, mixes,
+  nodes }` (`MixRequest` in `src/app/engineHost.ts`), and answers with one `mixes` message holding a `MixedRun` per mix
+  with only the asked nodes' results (a full result set per mix would be large to post). The worker keeps one engine
+  per mix (up to 16, oldest dropped; all dropped when the set of nodes changes), apart from the model's own engine, so
+  a mixed run never throws away the normal run's cache. A newer mix request on the same `channel` stops an older one
+  between mixes (it answers `cancelled`); other channels and normal runs are not touched, so the bridge and the capex x
+  traffic chart each keep their own. `useEngine` returns `runMixes(channel, mixes, nodes)`, a promise of that answer,
+  bound to the current model. No contract change was needed: the request carries the `RunMix` contract as it is.

@@ -6,14 +6,36 @@
  * posted as soon as it is done, so a chart whose inputs are ready updates before the rest of the model finishes.
  */
 import { modelNodes } from "../calc/registry.js";
+import { mixState } from "../calc/versions.js";
+import type { MixedRun, RunMix } from "../contracts/run.js";
 import type { ModelState } from "../contracts/state.js";
 import type { Table } from "../contracts/table.js";
 import { emptyReport, Engine, type NodeEvent, type RunReport } from "../engine/engine.js";
+import { runMix } from "../engine/mix.js";
 
-export interface WorkerRequest {
+/** Run the model (a newer run request stops an older one). */
+export interface RunRequest {
+  type?: "run";
   id: number;
   model: ModelState;
 }
+
+/**
+ * Run the model on each mix in turn (contract RunMix, ENG-015) and post the results of the named nodes only. A newer
+ * mix request on the same channel stops an older one between mixes; requests on other channels and model runs are
+ * left alone, so two charts can each keep their own mixes.
+ */
+export interface MixRequest {
+  type: "mix";
+  id: number;
+  channel: string;
+  model: ModelState;
+  mixes: RunMix[];
+  /** The result nodes to send back for each mix (all results are large). */
+  nodes: string[];
+}
+
+export type WorkerRequest = RunRequest | MixRequest;
 
 /** One node is done in run `id`. `table` is absent when the node failed or was skipped. */
 export interface NodeMessage {
@@ -34,7 +56,21 @@ export interface DoneMessage {
   error?: string;
 }
 
-export type WorkerMessage = NodeMessage | DoneMessage;
+/** Mix request `id` finished (or was stopped by a newer one on its channel: `cancelled`). */
+export interface MixesMessage {
+  type: "mixes";
+  id: number;
+  channel: string;
+  runs: MixedRun[];
+  ms: number;
+  cancelled?: true;
+  error?: string;
+}
+
+export type WorkerMessage = NodeMessage | DoneMessage | MixesMessage;
+
+/** How many mixes keep their own engine (and cache) between requests. */
+const MIX_ENGINES = 16;
 
 /** The latest completed run as the app shows it. */
 export interface WorkerResponse {
@@ -57,8 +93,45 @@ export function createEngineHost({ post, pause, now = () => performance.now() }:
   let engine: Engine | null = null;
   let shape = "";
   let latest = -Infinity;
+  const latestMix = new Map<string, number>();
+  // One engine per mix label, so a mix asked for again on an unchanged model reuses its results.
+  let mixShape = "";
+  const mixEngines = new Map<string, Engine>();
+
+  async function handleMix(req: MixRequest): Promise<void> {
+    const { id, channel, model, mixes, nodes: wanted } = req;
+    latestMix.set(channel, id);
+    const t0 = now();
+    const stopped = () => latestMix.get(channel) !== id;
+    const runs: MixedRun[] = [];
+    try {
+      const nodes = modelNodes(model.datasets);
+      const nextShape = JSON.stringify(nodes.map((n) => [n.id, n.version, n.reads]));
+      if (nextShape !== mixShape) {
+        mixEngines.clear();
+        mixShape = nextShape;
+      }
+      for (const mix of mixes) {
+        await pause();
+        if (stopped()) return post({ type: "mixes", id, channel, runs: [], ms: now() - t0, cancelled: true });
+        const key = JSON.stringify(mix);
+        let engine = mixEngines.get(key);
+        if (engine) mixEngines.delete(key);
+        else engine = new Engine(nodes);
+        mixEngines.set(key, engine);
+        while (mixEngines.size > MIX_ENGINES) mixEngines.delete(mixEngines.keys().next().value!);
+        const { report: _report, ...run } = runMix(engine, model, mix, mixState);
+        runs.push({ ...run, results: Object.fromEntries(wanted.filter((n) => run.results[n]).map((n) => [n, run.results[n]!])) });
+      }
+      post({ type: "mixes", id, channel, runs, ms: now() - t0 });
+    } catch (e) {
+      if (stopped()) return post({ type: "mixes", id, channel, runs: [], ms: now() - t0, cancelled: true });
+      post({ type: "mixes", id, channel, runs, ms: now() - t0, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   return async function handle(req: WorkerRequest): Promise<void> {
+    if (req.type === "mix") return handleMix(req);
     const { id, model } = req;
     latest = id;
     const t0 = now();
@@ -98,7 +171,7 @@ export const emptyView: EngineView = { done: null, live: null };
 
 /** Fold one worker message into the view. Messages from any run but `latest` are ignored. */
 export function applyMessage(view: EngineView, msg: WorkerMessage, latest: number): EngineView {
-  if (msg.id !== latest) return view;
+  if (msg.type === "mixes" || msg.id !== latest) return view;
   const live = view.live?.id === msg.id ? view.live : { id: msg.id, tables: {} };
   if (msg.type === "node") {
     return { ...view, live: { id: msg.id, tables: { ...live.tables, [msg.node]: msg.table ?? null } } };
