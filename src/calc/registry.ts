@@ -12,6 +12,7 @@ import { periodsNode } from "./nodes/periods.js";
 import { priceBuildUpNode } from "./nodes/priceBuildUp.js";
 import { AGREED_PRICES, makePricePathNode, PRICE_PATHS } from "./nodes/pricePath.js";
 import { makePricesNode, PAST_PRICES } from "./nodes/prices.js";
+import { residualRabNode } from "./nodes/residualRab.js";
 import { timegrid } from "./nodes/timegrid.js";
 import { volumes } from "./nodes/volumes.js";
 
@@ -48,6 +49,8 @@ export function modelNodes(datasets: Readonly<Record<string, Table>>): CalcNode[
     // The price path reads the path targets and typed agreed prices only when those datasets are loaded.
     const loaded = (name: string, col: string) => has(datasets[name], col) && nodes.some((n) => n.id === inputNodeId(name));
     if (charges) nodes.push(makePricePathNode({ paths: loaded(PRICE_PATHS, "Target"), agreed: loaded(AGREED_PRICES, "Charge") }));
+    // Residual RAB: one long path over every pricing period and the asset base it leaves.
+    if (charges) nodes.push(residualRabNode);
     if (charges && has(datasets.versions, "Version", "Parent")) nodes.push(comparisonNode);
   }
   return nodes;

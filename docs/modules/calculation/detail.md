@@ -214,3 +214,44 @@ Choices made (for Michael to confirm):
   sample files have no `price_paths` file yet (the tests add one), so the C23 preset opens on Base with zero bars.
 - **Chart C23** (GRA-007): stacked bars of the closing balance by FY and end point, for the first version on a path.
   The catalogue's straight-line asset base line (for tilts) is not drawn: ChartSpec has one chart type.
+
+## Residual RAB: levelising across periods
+
+`residual_rab` solves one long price path over every pricing period (reference section 11) and rolls the asset base
+forward with the revenue that path earns, so the deferral sits inside the asset base (RAB*) instead of in a balance
+beside it (`price_path`). Per charge, with its share s of its end point:
+
+```
+Tax*_t     = s x building-block tax_t + tax rate x (revenue_t - s x requirement_t)
+RAB*c_t    = RAB*o_t x (1 + WACC_t) - (revenue_t - s x (opex + additions - disposals) - Tax*_t)
+RAB*o_t+1  = RAB*c_t + s x (straight-line opening_t+1 - straight-line closing_t)        (allocation transfers)
+Implied dep = RAB*o + s x (additions + revaluation - disposals) - RAB*c
+Deferral   = RAB*c - s x straight-line closing
+```
+
+The level is solved so RAB* closes at the straight-line value at the end of the horizon. The output shows the
+levelised and model prices side by side, RAB* and straight-line RAB, implied and straight-line depreciation, the
+deferral, and the requirement on RAB*, which equals the levelised revenue every year: that is what "the normal
+periods priced on RAB* reproduce the long path" means.
+
+Choices made (for Michael to confirm):
+
+- **End-of-year flows, not (1 + r)^0.5.** The reference rolls RAB* with mid-year flows. Our building blocks give a
+  full year's return on the opening value (the end-of-year convention the confirmation, #14, also found), so with a
+  mid-year roll RAB* would not land on the straight-line value even with no levelising, and the requirement on RAB*
+  would not equal revenue. The node therefore takes flows at the end of the year; with one WACC the levelised level
+  is the same either way (a constant factor), only the roll changes. Moving to mid-year needs a timing adjustment in
+  the building blocks first.
+- **Tax responds to revenue.** Tax on the levelised revenue is the building-block tax plus tax rate x (revenue -
+  requirement); this equals the building-block tax when revenue equals the requirement, and makes the deferral the
+  after-tax shortfall, as the reference requires. Tax depreciation stays straight line.
+- **Per charge.** Each charge carries its share of its end point's RAB, so a charge's RAB* is its own; sum over
+  charges for the end point. The check that the short-period engine reproduces the path gives each charge its own
+  end point (charges sharing an end point would otherwise share one requirement by Share, not by their own path).
+- **Horizon** is every pricing period, which must run back to back; the path shape is the `prices` one (CPI or Flat,
+  with each version's tilt), so g = 0 is `priceEscalation` "Flat" and g = CPI is "CPI". There is no separate horizon
+  setting yet.
+- **Locked years** keep their known revenue, as in `prices`; with every year locked nothing is solved.
+- On Southlake (one period) the levelised prices are the model prices and RAB* meets the straight-line RAB at the
+  end of FY2032; within the period RAB* differs by the usual within-period smoothing. The tests split the period in
+  two to show levelising across a reset.
