@@ -22,7 +22,12 @@ h2 { font-size: 16px; margin: 0 0 8px; }
 .model-name { color: var(--ink-2); }
 .status { color: var(--quiet); font-size: 13px; }
 .status.busy { color: var(--warn); }
-.tabs { display: flex; gap: 2px; padding: 0 16px; background: var(--card); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs { background: var(--card); border-bottom: 1px solid var(--line); }
+.tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 16px; }
+.tab-row.sub { background: var(--bg); border-top: 1px solid var(--line); }
+.tab-row.sub .tab { padding: 7px 10px; font-size: 13px; }
+.section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--quiet); margin-right: 8px; }
+.tab.section .count { font-size: 11px; color: var(--quiet); font-weight: 400; margin-left: 2px; }
 .tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 12px; color: var(--ink-2); white-space: nowrap; }
 .tab.active { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
 main { padding: 16px 20px; max-width: 1400px; }
@@ -50,6 +55,8 @@ table { border-collapse: collapse; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { font-weight: 600; color: var(--ink-2); background: var(--bg); position: sticky; top: 0; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.total td, td.total { font-weight: 600; }
+table caption { text-align: left; color: var(--muted, #73726c); padding: 4px 8px; caption-side: top; }
 .table-wrap { overflow: auto; max-height: 480px; border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
 .grid input { border: none; padding: 2px 4px; width: 100%; min-width: 80px; background: transparent; }
 .grid input:focus { outline: 2px solid var(--accent); background: #fff; }
@@ -59,6 +66,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .explorer { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
 .controls { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .controls label, .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--quiet); }
+.controls label.check { flex-direction: row; align-items: center; align-self: flex-end; padding-bottom: 6px; }
 .settings label { margin-bottom: 10px; max-width: 320px; }
 .filters { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -73,3 +81,6 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .templates { columns: 2; padding-left: 18px; }
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; }
 .modal { background: var(--card); padding: 20px; border-radius: 10px; width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.download-image { margin-top: 8px; background: var(--bg); }
+.all-years { margin: 4px 0 0; }
+.small-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }

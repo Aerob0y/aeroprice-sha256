@@ -45,13 +45,13 @@ passenger and landing end points; not Commercial). "Baseline" means a second ver
 | [C17](#c17-where-each-pool-sends-its-costs) | Where each pool sends its costs | Allocation | Now | High | #52 |
 | [C18](#c18-priced-share-by-pool-over-time) | Priced share by pool over time | Allocation | Now | Medium | #52 |
 | [C19](#c19-how-much-each-pool-carries) | How much each pool carries | Allocation | Now | Low | #52 |
-| [C20](#c20-wacc-and-cpi-over-time) | WACC and CPI over time | Parameters | Now | Low | #9 |
+| [C20](#c20-wacc-and-cpi-over-time) | WACC and CPI over time | Parameters | Now | Low | #9 (built for parameters with dated values: GRA-017) |
 | [C21](#c21-one-asset-under-each-capital-charge-profile) | One asset under each capital-charge profile | Depreciation | Step 5 tilt switches | Medium | #32 |
 | [C22](#c22-options-side-by-side) | Options side by side | Depreciation | Step 5 tilt switches | High | #13 |
 | [C23](#c23-balance-carried-forward) | Balance carried forward | Depreciation / price path | Step 5 | Medium | #33 |
 | [C24](#c24-irr-against-wacc) | IRR against WACC | ComCom | Step 6 | High | #21 |
 | [C25](#c25-chart-options-filter-and-compare) | Chart options: filter and compare | Every chart | Now | High | #41 |
-| [C26](#c26-download-image) | Download image | Every chart | Now | High | #7 |
+| [C26](#c26-download-image) | Download image | Every chart | Now | High | #7 (built: GRA-016) |
 
 Left out on purpose: interest-rate history (needs an outside data file), the formula-map picture and model-flow
 diagrams (a separate feature, not a chart), the 2x2 slot picker itself (a UI layout, see C00 below), and client-only
